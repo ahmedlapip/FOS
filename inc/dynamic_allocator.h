@@ -54,4 +54,8 @@ __inline__ uint32 get_block_size(void *va);
 /*2025*/ //BONUS FUNCTIONS
 void *realloc_block(void* va, uint32 new_size);
 
+
+uint32 nearestPow2Ceil(uint32 x);
+uint32 log2Ceil(uint32 x);
+
 #endif
