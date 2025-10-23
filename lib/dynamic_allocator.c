@@ -64,7 +64,13 @@ __inline__ uint32 get_block_size(void *va)
 	//TODO: [PROJECT'25.GM#1] DYNAMIC ALLOCATOR - #2 get_block_size
 	//Your code is here
 	//Comment the following line
-	panic("get_block_size() Not implemented yet");
+	//panic("get_block_size() Not implemented yet");
+for (int  i = 0; i <DYN_ALLOC_MAX_SIZE/PAGE_SIZE+1 ; i++)
+	{
+		if(va>=to_page_va(pageBlockInfoArr+i) && va<to_page_va(pageBlockInfoArr+i))	
+			return 	(pageBlockInfoArr+i)->block_size;
+	}
+	panic("get_block_size() VA does not exist");
 }
 
 //===========================
@@ -141,7 +147,25 @@ void free_block(void *va)
 	//TODO: [PROJECT'25.GM#1] DYNAMIC ALLOCATOR - #4 free_block
 	//Your code is here
 	//Comment the following line
-	panic("free_block() Not implemented yet");
+	//panic("free_block() Not implemented yet");
+	uint32 pageVa = ROUNDDOWN(va, PAGE_SIZE);
+	struct PageInfoElement * page = get_page(pageVa);
+	uint32 blockSize =page->block_size;
+	if(page->num_of_free_blocks==(PAGE_SIZE/page->block_size-1))
+		{
+			page->block_size=0;
+			page->num_of_free_blocks=0;
+			LIST_INSERT_TAIL(&freePagesList,page);
+			struct BlockElement *x;
+			LIST_FOREACH( x,&freeBlockLists[log2Ceil(page->block_size)]){
+			LIST_REMOVE(&freeBlockLists[log2Ceil(page->block_size)],freeBlockLists[log2Ceil(page->block_size)].lh_first);
+			}
+		}else{
+			page->num_of_free_blocks++;
+			struct BlockElement *x =page->prev_next_info.le_next;		
+			LIST_INSERT_TAIL(&freeBlockLists[log2Ceil(page->block_size)],x);
+		}
+	
 }
 
 //==================================================================================//
