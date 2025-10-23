@@ -254,11 +254,27 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 	uint32 wsSize = env_page_ws_get_size(faulted_env);
 #endif
 	if(wsSize < (faulted_env->page_WS_max_size))
-	{
+	{s
 		//TODO: [PROJECT'25.GM#3] FAULT HANDLER I - #3 placement
 		//Your code is here
 		//Comment the following line
-		panic("page_fault_handler().PLACEMENT is not implemented yet...!!");
+		int response = alloc_page(faulted_env->env_page_directory, fault_va, PERM_USER | PERM_WRITEABLE | PERM_PRESENT, 1);
+		if(response==E_NO_MEM)
+		{
+			panic("NOT ENOUGH MEMORY to allocate a new page for the page fault!");
+		}
+		int ret =  pf_read_env_page(faulted_env, (void*)fault_va);
+		if(ret == E_PAGE_NOT_EXIST_IN_PF)
+		{
+			if(!((USER_HEAP_START<=fault_va && fault_va<=USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))		
+			{
+				env_exit();
+			}else{
+				int32* ptr_table;
+				pf_update_env_page(faulted_env, (void*)fault_va,get_frame_info(faulted_env->env_page_directory, fault_va, &ptr_table));
+			}
+		}
+		LIST_INSERT_TAIL(&(faulted_env->page_WS_list), env_page_ws_list_create_element(faulted_env,fault_va));
 	}
 	else
 	{
