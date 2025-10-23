@@ -68,47 +68,76 @@ void* kmalloc(unsigned int size)
 	}
 
 	//page allocator
-	uint32* ptr_page = ptr_page_directory[PDX(KERNEL_HEAP_START)];
-	if(ptr_page == 0)
-	{
-		create_page_table(ptr_page_directory, KERNEL_HEAP_START);
-	}
-
+	uint32* ptr_table;
 	//exact fit 
-	uint32 current_size = 0,num_of_avail_pages = (kheapPageAllocBreak - kheapPageAllocStart)/PAGE_SIZE;
+	uint32 current_size = 0;
 	int16 start_page=-1;
 	size = (size + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE;
-	for(int i = 0; i < num_of_avail_pages; i++)
+	for(int i = kheapPageAllocStart; i < kheapPageAllocBreak; i += PAGE_SIZE)
 	{
-		if(ptr_page[i] == 0)
+		get_page_table(ptr_page_directory,i,&ptr_table);
+		if(ptr_table[PTX(i)] == 0)
 		{
 			if(start_page == -1){
 				start_page = i;
 			}
 			current_size += PAGE_SIZE;
 	
-	    }
+		}
 		else
 		{
 			if(current_size == size)
 			{
+				bool ok = 1;
 				for(int j = start_page; j < i; j++)
 				{
-					alloc_page(ptr_page_directory, kheapPageAllocStart + j * PAGE_SIZE, PERM_PRESENT | PERM_WRITEABLE, 1);
+					int ret = alloc_page(ptr_page_directory, j, PERM_PRESENT | PERM_WRITEABLE, 1);
+					if(ret == E_NO_MEM)
+					{
+						ok = 0;
+						break;
+					}
+
 				}
-				return (void*)(kheapPageAllocStart + start_page * PAGE_SIZE);
+				if(ok)
+					return (void*)start_page;
+				else
+				{
+					for(int j = start_page; j < i; j++)
+					{
+						unmap_frame(ptr_page_directory, j);
+					}
+				
+				}
 			}
 			current_size = 0;
 			start_page = -1;
 		}
+		
 	}
 	if(current_size == size)
 	{
-		for(int j = start_page; j < num_of_avail_pages; j++)
+		bool ok = 1;
+
+		for(int j = start_page; j < kheapPageAllocBreak; j++)
 		{
-			alloc_page(ptr_page_directory, kheapPageAllocStart + j * PAGE_SIZE, PERM_PRESENT | PERM_WRITEABLE, 1);
+			int ret = alloc_page(ptr_page_directory, j, PERM_PRESENT | PERM_WRITEABLE, 1);
+			if(ret == E_NO_MEM)
+			{
+				ok = 0;
+				break;
+			}
 		}
-		return (void*)(kheapPageAllocStart + start_page * PAGE_SIZE);
+		if(ok)
+			return (void*)start_page;
+		else
+		{	
+			for(int j = start_page; j < kheapPageAllocBreak; j++)
+			{
+				unmap_frame(ptr_page_directory, j);
+			}
+		
+		}
 	}
 
 
@@ -117,9 +146,10 @@ void* kmalloc(unsigned int size)
 	int16 max_start_page = -1;
 	start_page = -1;
 	current_size = 0;
-	for(int i = 0; i < num_of_avail_pages; i++)
+	for(int i = kheapPageAllocStart; i < kheapPageAllocBreak; i += PAGE_SIZE)
 	{
-		if(ptr_page[i] == 0)
+		get_page_table(ptr_page_directory,i,&ptr_table);
+		if(ptr_table[PTX(i)] == 0)
 		{
 			if(start_page == -1){
 				start_page = i;
@@ -140,33 +170,60 @@ void* kmalloc(unsigned int size)
 	}
 	if(max_size >= size)
 	{
-		for(int j = max_start_page; j < max_start_page + size/PAGE_SIZE; j++)
+		bool ok = 1;
+		for(int j = max_start_page; j < max_start_page + size; j++)
 		{
-			alloc_page(ptr_page_directory, kheapPageAllocStart + j * PAGE_SIZE, PERM_PRESENT | PERM_WRITEABLE, 1);
+			int ret = alloc_page(ptr_page_directory, j, PERM_PRESENT | PERM_WRITEABLE, 1);
+			if(ret == E_NO_MEM)
+			{
+				ok = 0;
+				break;
+			}
 		}
-		return (void*)(kheapPageAllocStart + max_start_page * PAGE_SIZE);
+		if(ok)
+			return (void*)max_start_page;
+		else
+		{	
+			for(int j = max_start_page; j < max_start_page + size; j++)
+			{
+				unmap_frame(ptr_page_directory, j);
+			}
+		}
 	}
 
 
 	//Break extension
 	current_size = 0;
-	start_page = num_of_avail_pages;
+	start_page = kheapPageAllocBreak;
 	
 	if(KERNEL_HEAP_MAX - kheapPageAllocBreak < size)
 	{
 		panic("kheap out of memory");
 	}
-
-	uint32 pages_needed = size / PAGE_SIZE - start_page;
-	for(int j = start_page; j < start_page + pages_needed; j++)
+	bool ok = 1;
+	for(int j = start_page; j < start_page + size; j++)
 	{
-		alloc_page(ptr_page_directory, kheapPageAllocStart + j * PAGE_SIZE, PERM_PRESENT | PERM_WRITEABLE, 1);
+		int ret = alloc_page(ptr_page_directory, j, PERM_PRESENT | PERM_WRITEABLE, 1);
+		if(ret == E_NO_MEM)
+		{
+			ok = 0;
+			break;
+		}
 	}
-	kheapPageAllocBreak += pages_needed * PAGE_SIZE;
-	return (void*)(kheapPageAllocStart + start_page * PAGE_SIZE);
+	kheapPageAllocBreak += size;
+	if(ok)
+		return (void*)start_page;
+	else
+	{
+		kheapPageAllocBreak -= size;
+		for(int j = start_page; j < start_page + size; j++)
+		{
+			unmap_frame(ptr_page_directory, j);
+		}
+		panic("failed to allocate page from the kernel");
+	}
 	//TODO: [PROJECT'25.BONUS#3] FAST PAGE ALLOCATOR
 }
-
 //=================================
 // [2] FREE SPACE FROM KERNEL HEAP:
 //=================================
