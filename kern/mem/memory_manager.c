@@ -218,8 +218,10 @@ void free_frame(struct FrameInfo *ptr_frame_info)
 //
 void decrement_references(struct FrameInfo* ptr_frame_info)
 {
-	if (--(ptr_frame_info->references) == 0)
+	if (--(ptr_frame_info->references) == 0){
 		free_frame(ptr_frame_info);
+		ptr_frame_info->page_num = 0;
+	}
 }
 
 //
@@ -416,6 +418,7 @@ int map_frame(uint32 *ptr_page_directory, struct FrameInfo *ptr_frame_info, uint
 		else
 			unmap_frame(ptr_page_directory , virtual_address);
 	}
+	ptr_frame_info->page_num = virtual_address>>12;
 	ptr_frame_info->references++;
 
 	/*********************************************************************************/
@@ -481,7 +484,7 @@ void unmap_frame(uint32 *ptr_page_directory, uint32 virtual_address)
 		if (ptr_frame_info->isBuffered && !CHECK_IF_KERNEL_ADDRESS((uint32)virtual_address))
 			cprintf("WARNING: Freeing BUFFERED frame at va %x!!!\n", virtual_address) ;
 		decrement_references(ptr_frame_info);
-
+		
 		/*********************************************************************************/
 		/*NEW'23 el7:)
 		 * unmap_frame(): KEEP THE VALUES OF THE AVAILABLE BITS*/

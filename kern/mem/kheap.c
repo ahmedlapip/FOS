@@ -6,7 +6,6 @@
 #include <kern/proc/user_environment.h>
 #include <kern/mem/memory_manager.h>
 #include "../conc/kspinlock.h"
-
 //==================================================================================//
 //============================== GIVEN FUNCTIONS ===================================//
 //==================================================================================//
@@ -61,8 +60,110 @@ void* kmalloc(unsigned int size)
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #1 kmalloc
 	//Your code is here
 	//Comment the following line
-	kpanic_into_prompt("kmalloc() is not implemented yet...!!");
+	//kpanic_into_prompt("kmalloc() is not implemented yet...!!");
 
+	//block allocator
+	if(size <= PAGE_SIZE/2){
+		return (void*)alloc_block(size);
+	}
+
+	//page allocator
+	uint32* ptr_page = ptr_page_directory[PDX(KERNEL_HEAP_START)];
+	if(ptr_page == 0)
+	{
+		create_page_table(ptr_page_directory, KERNEL_HEAP_START);
+	}
+
+	//exact fit 
+	uint32 current_size = 0,num_of_avail_pages = (kheapPageAllocBreak - kheapPageAllocStart)/PAGE_SIZE;
+	int16 start_page=-1;
+	size = (size + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE;
+	for(int i = 0; i < num_of_avail_pages; i++)
+	{
+		if(ptr_page[i] == 0)
+		{
+			if(start_page == -1){
+				start_page = i;
+			}
+			current_size += PAGE_SIZE;
+	
+	    }
+		else
+		{
+			if(current_size == size)
+			{
+				for(int j = start_page; j < i; j++)
+				{
+					alloc_page(ptr_page_directory, kheapPageAllocStart + j * PAGE_SIZE, PERM_PRESENT | PERM_WRITEABLE, 1);
+				}
+				return (void*)(kheapPageAllocStart + start_page * PAGE_SIZE);
+			}
+			current_size = 0;
+			start_page = -1;
+		}
+	}
+	if(current_size == size)
+	{
+		for(int j = start_page; j < num_of_avail_pages; j++)
+		{
+			alloc_page(ptr_page_directory, kheapPageAllocStart + j * PAGE_SIZE, PERM_PRESENT | PERM_WRITEABLE, 1);
+		}
+		return (void*)(kheapPageAllocStart + start_page * PAGE_SIZE);
+	}
+
+
+	//worst fit
+	uint32 max_size = 0;
+	int16 max_start_page = -1;
+	start_page = -1;
+	current_size = 0;
+	for(int i = 0; i < num_of_avail_pages; i++)
+	{
+		if(ptr_page[i] == 0)
+		{
+			if(start_page == -1){
+				start_page = i;
+			}
+			current_size += PAGE_SIZE;
+		
+			if(current_size > max_size)
+			{
+				max_size = current_size;
+				max_start_page = start_page;
+			}
+	    }
+		else
+		{
+			current_size = 0;
+			start_page = -1;
+		}
+	}
+	if(max_size >= size)
+	{
+		for(int j = max_start_page; j < max_start_page + size/PAGE_SIZE; j++)
+		{
+			alloc_page(ptr_page_directory, kheapPageAllocStart + j * PAGE_SIZE, PERM_PRESENT | PERM_WRITEABLE, 1);
+		}
+		return (void*)(kheapPageAllocStart + max_start_page * PAGE_SIZE);
+	}
+
+
+	//Break extension
+	current_size = 0;
+	start_page = num_of_avail_pages;
+	
+	if(KERNEL_HEAP_MAX - kheapPageAllocBreak < size)
+	{
+		panic("kheap out of memory");
+	}
+
+	uint32 pages_needed = size / PAGE_SIZE - start_page;
+	for(int j = start_page; j < start_page + pages_needed; j++)
+	{
+		alloc_page(ptr_page_directory, kheapPageAllocStart + j * PAGE_SIZE, PERM_PRESENT | PERM_WRITEABLE, 1);
+	}
+	kheapPageAllocBreak += pages_needed * PAGE_SIZE;
+	return (void*)(kheapPageAllocStart + start_page * PAGE_SIZE);
 	//TODO: [PROJECT'25.BONUS#3] FAST PAGE ALLOCATOR
 }
 
@@ -85,8 +186,16 @@ unsigned int kheap_virtual_address(unsigned int physical_address)
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #3 kheap_virtual_address
 	//Your code is here
 	//Comment the following line
-	panic("kheap_virtual_address() is not implemented yet...!!");
-
+	//panic("kheap_virtual_address() is not implemented yet...!!");
+	
+	struct FrameInfo* ptr_fi = to_frame_info(physical_address);
+	if(ptr_fi->references == 0)
+	{
+		return 0;
+	}
+	uint32 page_num = ptr_fi->page_num;
+	unsigned int va = page_num << 12 + (physical_address & 0xFFF);
+	return va;
 	/*EFFICIENT IMPLEMENTATION ~O(1) IS REQUIRED */
 }
 
