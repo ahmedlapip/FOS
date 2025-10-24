@@ -306,7 +306,7 @@ void * create_page_table(uint32 *ptr_directory, const uint32 virtual_address)
 	//cprintf("new table is created==================\n");
 	if(ptr_page_table == NULL)
 	{
-		panic("NOT ENOUGH KERNEL HEAP SPACE");
+		//panic("NOT ENOUGH KERNEL HEAP SPACE");
 	}
 	//cprintf("Table is created for va %x\n", virtual_address);
 	ptr_directory[PDX(virtual_address)] = CONSTRUCT_ENTRY(

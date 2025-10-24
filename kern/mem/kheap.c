@@ -61,7 +61,10 @@ void* kmalloc(unsigned int size)
 	//Your code is here
 	//Comment the following line
 	//kpanic_into_prompt("kmalloc() is not implemented yet...!!");
-
+	size = ROUNDUP(size, PAGE_SIZE);
+	int free_frames = LIST_SIZE(&MemFrameLists.free_frame_list);
+	if(size == 0 || size > free_frames * PAGE_SIZE)
+		return NULL;
 	//block allocator
 	if(size <= PAGE_SIZE/2){
 		return (void*)alloc_block(size);
@@ -71,89 +74,61 @@ void* kmalloc(unsigned int size)
 	uint32* ptr_table;
 	//exact fit 
 	uint32 current_size = 0;
-	int16 start_page=-1;
-	size = (size + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE;
-	for(int i = kheapPageAllocStart; i < kheapPageAllocBreak; i += PAGE_SIZE)
+	uint32 start_page = 0;
+	bool found = 0;
+	for(uint32 i = kheapPageAllocStart; i < kheapPageAllocBreak; i += PAGE_SIZE)
 	{
-		get_page_table(ptr_page_directory,i,&ptr_table);
-		if(ptr_table[PTX(i)] == 0)
+		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
+		if(ptr_fi == NULL)
 		{
-			if(start_page == -1){
+			if(!found){
 				start_page = i;
+				found = 1;
 			}
 			current_size += PAGE_SIZE;
-	
 		}
 		else
 		{
 			if(current_size == size)
 			{
-				bool ok = 1;
-				for(int j = start_page; j < i; j++)
+				for(uint32 j = start_page; j < i; j += PAGE_SIZE)
 				{
-					int ret = alloc_page(ptr_page_directory, j, PERM_PRESENT | PERM_WRITEABLE, 1);
-					if(ret == E_NO_MEM)
-					{
-						ok = 0;
-						break;
-					}
+					int ret = get_page((void*)j);
 
 				}
-				if(ok)
-					return (void*)start_page;
-				else
-				{
-					for(int j = start_page; j < i; j++)
-					{
-						unmap_frame(ptr_page_directory, j);
-					}
-				
-				}
+				return (void*)start_page;
 			}
 			current_size = 0;
-			start_page = -1;
+			start_page = 0;
+			found = 0;
 		}
-		
 		
 	}
 	if(current_size == size)
 	{
-		bool ok = 1;
-
-		for(int j = start_page; j < kheapPageAllocBreak; j++)
+		for(uint32 j = start_page; j < kheapPageAllocBreak; j += PAGE_SIZE)
 		{
-			int ret = alloc_page(ptr_page_directory, j, PERM_PRESENT | PERM_WRITEABLE, 1);
-			if(ret == E_NO_MEM)
-			{
-				ok = 0;
-				break;
-			}
+			int ret = get_page((void*)j);
 		}
-		if(ok)
-			return (void*)start_page;
-		else
-		{	
-			for(int j = start_page; j < kheapPageAllocBreak; j++)
-			{
-				unmap_frame(ptr_page_directory, j);
-			}
-		
-		}
+		return (void*)start_page;
 	}
 
 
 	//worst fit
 	uint32 max_size = 0;
-	int16 max_start_page = -1;
-	start_page = -1;
+	uint32 max_start_page = 0;
+	start_page = 0;
+	found = 0;
 	current_size = 0;
-	for(int i = kheapPageAllocStart; i < kheapPageAllocBreak; i += PAGE_SIZE)
+	for(uint32 i = kheapPageAllocStart; i < kheapPageAllocBreak; i += PAGE_SIZE)
 	{
-		get_page_table(ptr_page_directory,i,&ptr_table);
-		if(ptr_table[PTX(i)] == 0)
+		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
+
+		if(ptr_fi == NULL)
 		{
-			if(start_page == -1){
+			if(found == 0){
 				start_page = i;
+				found = 1;
 			}
 			current_size += PAGE_SIZE;
 		
@@ -166,30 +141,18 @@ void* kmalloc(unsigned int size)
 		else
 		{
 			current_size = 0;
-			start_page = -1;
+			start_page = 0;
+			found = 0;
 		}
 	}
 	if(max_size >= size)
 	{
-		bool ok = 1;
-		for(int j = max_start_page; j < max_start_page + size; j++)
+		for(uint32 j = max_start_page; j < max_start_page + size; j += PAGE_SIZE)
 		{
-			int ret = alloc_page(ptr_page_directory, j, PERM_PRESENT | PERM_WRITEABLE, 1);
-			if(ret == E_NO_MEM)
-			{
-				ok = 0;
-				break;
-			}
+			int ret = get_page((void*)j);
+		
 		}
-		if(ok)
-			return (void*)max_start_page;
-		else
-		{	
-			for(int j = max_start_page; j < max_start_page + size; j++)
-			{
-				unmap_frame(ptr_page_directory, j);
-			}
-		}
+		return (void*)max_start_page;
 	}
 
 
@@ -199,32 +162,15 @@ void* kmalloc(unsigned int size)
 	
 	if(KERNEL_HEAP_MAX - kheapPageAllocBreak < size)
 	{
-		// panic("kheap out of memory");
 		return NULL;
 	}
-	bool ok = 1;
-	for(int j = start_page; j < start_page + size; j++)
+	for(uint32 j = start_page; j < start_page + size; j += PAGE_SIZE)
 	{
-		int ret = alloc_page(ptr_page_directory, j, PERM_PRESENT | PERM_WRITEABLE, 1);
-		if(ret == E_NO_MEM)
-		{
-			ok = 0;
-			break;
-		}
+		int ret = get_page((void*)j);
+		
 	}
 	kheapPageAllocBreak += size;
-	if(ok)
-		return (void*)start_page;
-	else
-	{
-		kheapPageAllocBreak -= size;
-		for(int j = start_page; j < start_page + size; j++)
-		{
-			unmap_frame(ptr_page_directory, j);
-		}
-		// panic("failed to allocate page from the kernel");
-		return NULL;
-	}
+	return (void*)start_page;
 	//TODO: [PROJECT'25.BONUS#3] FAST PAGE ALLOCATOR
 }
 //=================================
@@ -254,7 +200,7 @@ unsigned int kheap_virtual_address(unsigned int physical_address)
 		return 0;
 	}
 	uint32 page_num = ptr_fi->page_num;
-	unsigned int va = page_num << 12 + (physical_address & 0xFFF);
+	unsigned int va = (page_num << 12) + (physical_address & 0xFFF);
 	return va;
 	/*EFFICIENT IMPLEMENTATION ~O(1) IS REQUIRED */
 }
