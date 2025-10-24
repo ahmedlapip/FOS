@@ -131,15 +131,15 @@ uint32 NUM_OF_COMMANDS  = (sizeof(commands)/sizeof(struct Command));
 //print name and description of each command
 int command_help(int number_of_arguments, char **arguments)
 {
-
 	int i;
 	for (i = 0; i < NUM_OF_COMMANDS; i++)
-		cprintf("%s - %s\n", commands[i].name, commands[i].description);
-
+	cprintf("%s - %s\n", commands[i].name, commands[i].description);
+	
 	cprintf("-------------------\n");
-
+	
 	for (i = 0; i < NUM_USER_PROGS; i++)
-		cprintf("run %s - %s [User Program]\n", ptr_UserPrograms[i].name, ptr_UserPrograms[i].desc);
+	cprintf("run %s - %s [User Program]\n", ptr_UserPrograms[i].name, ptr_UserPrograms[i].desc);
+	kheap_virtual_address(0);
 	return 0;
 }
 
