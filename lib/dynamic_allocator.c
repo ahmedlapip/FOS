@@ -99,6 +99,7 @@ void *alloc_block(uint32 size)
 		LIST_REMOVE(&freeBlockLists[idx], block);
 		struct PageInfoElement * page = to_page_info((void *)block);
 		page->num_of_free_blocks--;
+		*(uint32 *) block = closestSize;
 		return block;
 	}
 	if (LIST_SIZE(&freePagesList)) {
@@ -113,6 +114,7 @@ void *alloc_block(uint32 size)
 			struct BlockElement * newBlock = (struct BlockElement *) (pageVa + (i * closestSize));
 			LIST_INSERT_TAIL(&freeBlockLists[idx], newBlock);
 		}
+		*(uint32 *) block = closestSize;
 		return block;
 	}
 	while (LIST_EMPTY(&freeBlockLists[idx]) && idx <= (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) idx++;
@@ -123,6 +125,7 @@ void *alloc_block(uint32 size)
 	LIST_REMOVE(&freeBlockLists[idx], block);
 	struct PageInfoElement * page = to_page_info((void *) block);
 	page->num_of_free_blocks--;
+	*(uint32 *) block = closestSize;
 	return block;
 	// panic("alloc_block() Not implemented yet");
 	//TODO: [PROJECT'25.BONUS#1] DYNAMIC ALLOCATOR - block if no free block
