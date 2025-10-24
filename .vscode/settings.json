@@ -1,0 +1,6 @@
+{
+    "files.associations": {
+        "lib.h": "c",
+        "uheap.h": "c"
+    }
+}
