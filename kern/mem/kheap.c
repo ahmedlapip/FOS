@@ -113,6 +113,7 @@ void* kmalloc(unsigned int size)
 		{
 			int ret = get_page((void*)j);
 		}
+		sizes[start_page] = current_size;
 		return (void*)start_page;
 	}
 
@@ -155,6 +156,7 @@ void* kmalloc(unsigned int size)
 			int ret = get_page((void*)j);
 		
 		}
+		sizes[max_start_page] = max_size;
 		return (void*)max_start_page;
 	}
 
@@ -173,6 +175,7 @@ void* kmalloc(unsigned int size)
 		
 	}
 	kheapPageAllocBreak += size;
+	sizes[start_page] = size;
 	return (void*)start_page;
 	//TODO: [PROJECT'25.BONUS#3] FAST PAGE ALLOCATOR
 }
@@ -183,6 +186,26 @@ void kfree(void* virtual_address)
 {
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #2 kfree
 	//Your code is here
+	uint32 va = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
+	uint32* ptr_table = NULL;
+	uint32 size = sizes[va];
+	if(size <= PAGE_SIZE/2){
+		free_block((void*)va);
+		return;
+	}	
+	
+	uint32 eva = ROUNDUP((uint32)virtual_address, PAGE_SIZE);
+	for (uint32 i = va; i < eva; i+=PAGE_SIZE) {
+		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
+		if(ptr_fi == NULL){
+			continue;
+		}
+		return_page(i);
+	}
+	if(eva == kheapPageAllocBreak){
+		kheapPageAllocBreak -= size;
+	}
+	sizes[va] = 0;
 	//Comment the following line
 	panic("kfree() is not implemented yet...!!");
 }
@@ -215,11 +238,25 @@ unsigned int kheap_physical_address(unsigned int virtual_address)
 {
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #4 kheap_physical_address
 	//Your code is here
-	//Comment the following line
-	panic("kheap_physical_address() is not implemented yet...!!");
+	uint32* ptr_page_table = NULL; 
+	uint32 ret = get_page_table(ptr_page_directory, virtual_address, &ptr_page_table);
 
+	if(ret == TABLE_NOT_EXIST)
+		return TABLE_NOT_EXIST;
+
+	uint32 page = ptr_page_table[PTX(virtual_address)];
+	
+	if(!(page & PERM_PRESENT))
+		return E_PAGE_NOT_EXIST_IN_PF;
+	
+
+	uint32 pa = (page & PAGE_MASK) | (virtual_address & ~PAGE_MASK);
+	return pa;
+	//Comment the following line
+	// panic("kheap_physical_address() is not implemented yet...!!");
 	/*EFFICIENT IMPLEMENTATION ~O(1) IS REQUIRED */
 }
+
 
 //=================================================================================//
 //============================== BONUS FUNCTION ===================================//

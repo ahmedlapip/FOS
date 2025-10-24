@@ -16,12 +16,13 @@
 #define KHP_PLACE_NEXTFIT 	0x3
 #define KHP_PLACE_WORSTFIT 	0x4
 #define KHP_PLACE_CUSTOMFIT 0x5
+#define PAGE_MASK 0xFFFFF000
 
 //TODO: [PROJECT'25.GM#2] KERNEL HEAP - #0 Page Alloc Limits [GIVEN]
 uint32 kheapPageAllocStart ;
 uint32 kheapPageAllocBreak ;
 uint32 kheapPlacementStrategy;
-
+uint32  sizes[1 << 20];
 /*2025*/ //Replaced by setter & getter function
 static inline void set_kheap_strategy(uint32 strategy){kheapPlacementStrategy = strategy;}
 static inline uint32 get_kheap_strategy(){return kheapPlacementStrategy ;}

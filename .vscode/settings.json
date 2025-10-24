@@ -1,6 +1,7 @@
 {
     "files.associations": {
         "lib.h": "c",
-        "uheap.h": "c"
+        "uheap.h": "c",
+        "memlayout.h": "c"
     }
 }
