@@ -61,17 +61,16 @@ void* kmalloc(unsigned int size)
 	//Your code is here
 	//Comment the following line
 	//kpanic_into_prompt("kmalloc() is not implemented yet...!!");
-	size = ROUNDUP(size, PAGE_SIZE);
 	int free_frames = LIST_SIZE(&MemFrameLists.free_frame_list);
 	cprintf("Available free frames before kmalloc of size %d: %d\n", size, free_frames);
 	if(size == 0){
-		cprintf("kheapPageAllocStart=%x kheapPageAllocBreak=%x\n",kheapPageAllocStart,kheapPageAllocBreak);
 		return NULL;
 	}
 	//block allocator
 	if(size <= PAGE_SIZE/2){
-		return (void*)alloc_block(size);
+		return alloc_block(size);
 	}
+	size = ROUNDUP(size, PAGE_SIZE);
 
 	//page allocator
 	uint32* ptr_table;
@@ -99,6 +98,7 @@ void* kmalloc(unsigned int size)
 					int ret = get_page((void*)j);
 
 				}
+				*((uint32*)start_page) = size;
 				return (void*)start_page;
 			}
 			current_size = 0;
@@ -113,7 +113,7 @@ void* kmalloc(unsigned int size)
 		{
 			int ret = get_page((void*)j);
 		}
-		sizes[start_page] = current_size;
+		*((uint32*)start_page) = size;
 		return (void*)start_page;
 	}
 
@@ -156,7 +156,7 @@ void* kmalloc(unsigned int size)
 			int ret = get_page((void*)j);
 		
 		}
-		sizes[max_start_page] = max_size;
+		*((uint32*)max_start_page) = size;
 		return (void*)max_start_page;
 	}
 
@@ -175,7 +175,7 @@ void* kmalloc(unsigned int size)
 		
 	}
 	kheapPageAllocBreak += size;
-	sizes[start_page] = size;
+	*((uint32*)start_page) = size;
 	return (void*)start_page;
 	//TODO: [PROJECT'25.BONUS#3] FAST PAGE ALLOCATOR
 }
@@ -186,9 +186,9 @@ void kfree(void* virtual_address)
 {
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #2 kfree
 	//Your code is here
-	uint32 va = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
+	uint32* va = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
 	uint32* ptr_table = NULL;
-	uint32 size = sizes[va];
+	uint32 size = *((uint32*)va);
 	if(size <= PAGE_SIZE/2){
 		free_block((void*)va);
 		return;
@@ -205,9 +205,9 @@ void kfree(void* virtual_address)
 	if(eva == kheapPageAllocBreak){
 		kheapPageAllocBreak -= size;
 	}
-	sizes[va] = 0;
+	*(uint32*)va = 0;
 	//Comment the following line
-	panic("kfree() is not implemented yet...!!");
+	//panic("kfree() is not implemented yet...!!");
 }
 
 //=================================
@@ -253,7 +253,7 @@ unsigned int kheap_physical_address(unsigned int virtual_address)
 	uint32 pa = (page & PAGE_MASK) | (virtual_address & ~PAGE_MASK);
 	return pa;
 	//Comment the following line
-	// panic("kheap_physical_address() is not implemented yet...!!");
+	//panic("kheap_physical_address() is not implemented yet...!!");
 	/*EFFICIENT IMPLEMENTATION ~O(1) IS REQUIRED */
 }
 
