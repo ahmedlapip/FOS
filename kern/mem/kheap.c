@@ -114,6 +114,7 @@ void* kmalloc(unsigned int size)
 			start_page = -1;
 		}
 		
+		
 	}
 	if(current_size == size)
 	{
@@ -198,7 +199,8 @@ void* kmalloc(unsigned int size)
 	
 	if(KERNEL_HEAP_MAX - kheapPageAllocBreak < size)
 	{
-		panic("kheap out of memory");
+		// panic("kheap out of memory");
+		return NULL;
 	}
 	bool ok = 1;
 	for(int j = start_page; j < start_page + size; j++)
@@ -220,7 +222,8 @@ void* kmalloc(unsigned int size)
 		{
 			unmap_frame(ptr_page_directory, j);
 		}
-		panic("failed to allocate page from the kernel");
+		// panic("failed to allocate page from the kernel");
+		return NULL;
 	}
 	//TODO: [PROJECT'25.BONUS#3] FAST PAGE ALLOCATOR
 }

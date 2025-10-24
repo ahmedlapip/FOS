@@ -159,7 +159,8 @@ int allocate_frame(struct FrameInfo **ptr_frame_info)
 
 	if (*ptr_frame_info == NULL)
 	{
-		panic("ERROR: Kernel run out of memory... allocate_frame cannot find a free frame.\n");
+		return E_NO_MEM;
+		// panic("ERROR: Kernel run out of memory... allocate_frame cannot find a free frame.\n");
 	}
 
 	LIST_REMOVE(&MemFrameLists.free_frame_list,*ptr_frame_info);
@@ -170,7 +171,7 @@ int allocate_frame(struct FrameInfo **ptr_frame_info)
 	if((*ptr_frame_info)->isBuffered)
 	{
 		/*MUST UN-COMMENT THIS LINE*/
-		//pt_clear_page_table_entry((*ptr_frame_info)->proc->env_page_directory,(*ptr_frame_info)->va);
+		// pt_clear_page_table_entry((*ptr_frame_info)->proc->env_page_directory,(*ptr_frame_info)->va);
 	}
 
 	/**********************************************************
@@ -453,7 +454,8 @@ struct FrameInfo * get_frame_info(uint32 *ptr_page_directory, uint32 virtual_add
 		//if((page_table_entry & ~0xFFF) != 0)
 		if( ((page_table_entry & ~0xFFF) != 0) || ((page_table_entry & (PERM_PRESENT|PERM_BUFFERED)) != 0))
 		{
-			return to_frame_info( EXTRACT_ADDRESS ( page_table_entry ) );
+			struct FrameInfo * res =  to_frame_info( EXTRACT_ADDRESS ( page_table_entry ) );
+			return res == NULL ? 0 : res;
 		}
 		return 0;
 	}
