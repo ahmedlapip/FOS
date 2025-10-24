@@ -75,7 +75,8 @@ static inline uint32 to_physical_address(struct FrameInfo *ptr_frame_info)
 static inline struct FrameInfo* to_frame_info(uint32 physical_address)
 {
 	if (PPN(physical_address) >= number_of_frames)
-		panic("to_frame_info called with invalid pa");
+		// panic("to_frame_info called with invalid pa");
+		return NULL;
 	return &frames_info[PPN(physical_address)];
 }
 

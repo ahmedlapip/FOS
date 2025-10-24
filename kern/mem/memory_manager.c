@@ -450,7 +450,8 @@ struct FrameInfo * get_frame_info(uint32 *ptr_page_directory, uint32 virtual_add
 		//if((page_table_entry & ~0xFFF) != 0)
 		if( ((page_table_entry & ~0xFFF) != 0) || ((page_table_entry & (PERM_PRESENT|PERM_BUFFERED)) != 0))
 		{
-			return to_frame_info( EXTRACT_ADDRESS ( page_table_entry ) );
+			struct FrameInfo * res =  to_frame_info( EXTRACT_ADDRESS ( page_table_entry ) );
+			return res == NULL ? 0 : res;
 		}
 		return 0;
 	}
