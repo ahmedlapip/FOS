@@ -63,8 +63,11 @@ void* kmalloc(unsigned int size)
 	//kpanic_into_prompt("kmalloc() is not implemented yet...!!");
 	size = ROUNDUP(size, PAGE_SIZE);
 	int free_frames = LIST_SIZE(&MemFrameLists.free_frame_list);
-	if(size == 0 || size > free_frames * PAGE_SIZE)
+	cprintf("Available free frames before kmalloc of size %d: %d\n", size, free_frames);
+	if(size == 0){
+		cprintf("kheapPageAllocStart=%x kheapPageAllocBreak=%x\n",kheapPageAllocStart,kheapPageAllocBreak);
 		return NULL;
+	}
 	//block allocator
 	if(size <= PAGE_SIZE/2){
 		return (void*)alloc_block(size);
