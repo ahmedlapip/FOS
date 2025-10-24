@@ -429,7 +429,10 @@ int command_writeusermem(int number_of_arguments, char **arguments)
 	}
 	else
 	{
-		cprintf("wum command: invalid number of arguments\n") ;
+		//cprintf("wum command: invalid number of arguments\n") ;
+		int free_frames = LIST_SIZE(&MemFrameLists.free_frame_list);
+		cprintf("Available free frames before kmalloc of size :%d\n", free_frames);
+	
 	}
 	return 0;
 }
