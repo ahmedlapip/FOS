@@ -2,6 +2,7 @@
     "files.associations": {
         "lib.h": "c",
         "uheap.h": "c",
-        "memlayout.h": "c"
+        "memlayout.h": "c",
+        "dynamic_allocator.h": "c"
     }
 }

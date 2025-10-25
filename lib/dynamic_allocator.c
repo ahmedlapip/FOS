@@ -42,7 +42,7 @@ void initialize_dynamic_allocator(uint32 daStart, uint32 daEnd)
 	//==================================================================================
 	//TODO: [PROJECT'25.GM#1] DYNAMIC ALLOCATOR - #1 initialize_dynamic_allocator
 	//Your code is here
-	//Comment the following line
+	//Comment the following linetst
 	// panic("initialize_dynamic_allocator() Not implemented yet");
 	dynAllocEnd = daEnd;
 	dynAllocStart = daStart;
@@ -50,7 +50,7 @@ void initialize_dynamic_allocator(uint32 daStart, uint32 daEnd)
     for (uint32 i = 0; i < (LOG2_MAX_SIZE - LOG2_MIN_SIZE + 1); i++) {
 		LIST_INIT(&freeBlockLists[i]);
 	}
-	for (uint32 i = 0; i < DYN_ALLOC_MAX_SIZE/PAGE_SIZE; i++) {
+	for (uint32 i = to_page_idx(dynAllocStart); i < to_page_idx(dynAllocEnd); i++) {
 		LIST_INSERT_TAIL(&freePagesList, &pageBlockInfoArr[i]);
 	}
 	// panic("initialize_dynamic_allocator() Not implemented yet");
@@ -65,11 +65,6 @@ __inline__ uint32 get_block_size(void *va)
 	//Your code is here
 	//Comment the following line
 	//panic("get_block_size() Not implemented yet");
-	// for (int  i = 0; i <DYN_ALLOC_MAX_SIZE/PAGE_SIZE+1 ; i++) {
-	// 	if(va>=to_page_va(pageBlockInfoArr+i) && va<to_page_va(pageBlockInfoArr+i))	
-	// 		return 	(pageBlockInfoArr+i)->block_size;
-	// }
-	// panic("get_block_size() VA does not exist");
 	struct PageInfoElement * page = to_page_info(va);
 	return page->block_size;
 }
@@ -177,10 +172,18 @@ void free_block(void *va)
 }
 
 struct PageInfoElement * to_page_info(void * va) {
-	uint32 page_va = ROUNDDOWN((uint32)va, PAGE_SIZE);
-	int idx = (page_va - dynAllocStart) >> PGSHIFT;
-	if (idx < 0 || idx >= (DYN_ALLOC_MAX_SIZE/PAGE_SIZE)) return NULL;
+	if ((uint32)va >= dynAllocEnd) return NULL;
+	uint32 idx = to_page_idx(va);
+	if (idx == -1 ) return NULL;
 	return &pageBlockInfoArr[idx];
+}
+
+uint32 to_page_idx(void * va) {
+	if((uint32)va < dynAllocStart || (uint32)va > dynAllocEnd) {
+		return -1;
+	}
+	uint32 page_va = ROUNDDOWN((uint32)va, PAGE_SIZE);
+	return (page_va - dynAllocStart) >> PGSHIFT;
 }
 
 //==================================================================================//
