@@ -194,7 +194,7 @@ void kfree(void* virtual_address)
 		return;
 	}	
 	
-	uint32 eva = ROUNDUP((uint32)virtual_address, PAGE_SIZE);
+	uint32 eva = ROUNDUP((uint32)virtual_address + size, PAGE_SIZE);
 	for (uint32 i = va; i < eva; i+=PAGE_SIZE) {
 		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
 		if(ptr_fi == NULL){
