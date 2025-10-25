@@ -198,13 +198,9 @@ void kfree(void* virtual_address)
 	}	
 	
 	uint32* ptr_table = NULL;
-	uint32 eva = ROUNDDOWN(va + size, PAGE_SIZE);
+	uint32 eva = ROUNDUP(va + size, PAGE_SIZE);
 	for (uint32 i = va; i < eva; i+=PAGE_SIZE) {
-		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
-		if(ptr_fi == NULL){
-			break;
-		}
-		return_page(&i);
+		return_page((void*)i);
 	}
 	
 	if(eva == kheapPageAllocBreak){
