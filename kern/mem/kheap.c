@@ -186,26 +186,30 @@ void kfree(void* virtual_address)
 {
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #2 kfree
 	//Your code is here
-	uint32* va = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
-	uint32* ptr_table = NULL;
+	if(virtual_address == 0)
+		return;
+
+	uint32 va = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
 	uint32 size = *((uint32*)va);
+
 	if(size <= PAGE_SIZE/2){
 		free_block((void*)va);
 		return;
 	}	
 	
-	uint32 eva = ROUNDUP((uint32)virtual_address + size, PAGE_SIZE);
+	uint32* ptr_table = NULL;
+	uint32 eva = ROUNDDOWN(va + size, PAGE_SIZE);
 	for (uint32 i = va; i < eva; i+=PAGE_SIZE) {
 		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
 		if(ptr_fi == NULL){
-			continue;
+			break;
 		}
-		return_page(i);
+		return_page(&i);
 	}
+	
 	if(eva == kheapPageAllocBreak){
 		kheapPageAllocBreak -= size;
 	}
-	*(uint32*)va = 0;
 	//Comment the following line
 	//panic("kfree() is not implemented yet...!!");
 }
