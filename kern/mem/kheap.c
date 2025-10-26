@@ -78,6 +78,7 @@ void* kmalloc(unsigned int size)
 	uint32 current_size = 0;
 	uint32 start_page = 0;
 	bool found = 0;
+	struct FrameInfo* start_fi = NULL;
 	for(uint32 i = kheapPageAllocStart; i < kheapPageAllocBreak; i += PAGE_SIZE)
 	{
 		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
@@ -98,7 +99,11 @@ void* kmalloc(unsigned int size)
 					int ret = get_page((void*)j);
 
 				}
-				*((uint32*)start_page) = size;
+				// *((uint32*)start_page) = size;
+				start_fi = get_frame_info(ptr_page_directory, start_page, &ptr_table);
+				if(start_fi != NULL){
+					start_fi->page_size = size;
+				}
 				return (void*)start_page;
 			}
 			current_size = 0;
@@ -113,7 +118,11 @@ void* kmalloc(unsigned int size)
 		{
 			int ret = get_page((void*)j);
 		}
-		*((uint32*)start_page) = size;
+		// *((uint32*)start_page) = size;
+		start_fi = get_frame_info(ptr_page_directory, start_page, &ptr_table);
+		if(start_fi != NULL){
+			start_fi->page_size = size;
+		}
 		return (void*)start_page;
 	}
 
@@ -156,7 +165,11 @@ void* kmalloc(unsigned int size)
 			int ret = get_page((void*)j);
 		
 		}
-		*((uint32*)max_start_page) = size;
+		// *((uint32*)max_start_page) = size;
+		start_fi = get_frame_info(ptr_page_directory, max_start_page, &ptr_table);
+		if(start_fi != NULL){
+			start_fi->page_size = size;
+		}
 		return (void*)max_start_page;
 	}
 
@@ -175,7 +188,12 @@ void* kmalloc(unsigned int size)
 		
 	}
 	kheapPageAllocBreak += size;
-	*((uint32*)start_page) = size;
+	// *((uint32*)start_page) = size;
+	
+	start_fi = get_frame_info(ptr_page_directory, start_page, &ptr_table);
+	if(start_fi != NULL){
+		start_fi->page_size = size;
+	}
 	return (void*)start_page;
 	//TODO: [PROJECT'25.BONUS#3] FAST PAGE ALLOCATOR
 }
@@ -186,23 +204,24 @@ void kfree(void* virtual_address)
 {
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #2 kfree
 	//Your code is here
-	if(virtual_address == 0)
-		return;
-
 	uint32 va = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
-	uint32 size = *((uint32*)va);
+	// uint32 size = *((uint32*)va);
+	uint32* ptr_table;
+	struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,va, &ptr_table);
+	if(ptr_fi == NULL){
+		return;
+	}
+	uint32 size = ptr_fi->page_size;
 
 	if(size <= PAGE_SIZE/2){
 		free_block((void*)va);
 		return;
 	}	
 	
-	uint32* ptr_table = NULL;
 	uint32 eva = ROUNDUP(va + size, PAGE_SIZE);
 	for (uint32 i = va; i < eva; i+=PAGE_SIZE) {
 		return_page((void*)i);
 	}
-	
 	if(eva == kheapPageAllocBreak){
 		kheapPageAllocBreak -= size;
 	}

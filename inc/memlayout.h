@@ -215,6 +215,7 @@ struct FrameInfo {
 	// boot_allocate_space do not have valid reference count fields.
 	uint16 references;
 	uint32 page_num;
+	uint32 page_size;
 	struct Env *proc;
 	unsigned char isBuffered;
 };
