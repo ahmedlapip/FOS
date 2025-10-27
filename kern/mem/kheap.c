@@ -223,6 +223,16 @@ void kfree(void* virtual_address)
 		return_page((void*)i);
 	}
 	if(eva == kheapPageAllocBreak){
+		for (uint32 i = va - PAGE_SIZE; i >= kheapPageAllocStart; i-= PAGE_SIZE) {
+			ptr_fi = get_frame_info(ptr_page_directory,i , &ptr_table);
+			if(ptr_fi == NULL){
+				size += PAGE_SIZE;
+				continue;
+			}
+			if(ptr_fi->references > 0)
+				break;
+			size += PAGE_SIZE;
+		}
 		kheapPageAllocBreak -= size;
 	}
 	//Comment the following line
@@ -261,12 +271,12 @@ unsigned int kheap_physical_address(unsigned int virtual_address)
 	uint32 ret = get_page_table(ptr_page_directory, virtual_address, &ptr_page_table);
 
 	if(ret == TABLE_NOT_EXIST)
-		return TABLE_NOT_EXIST;
+		return 0;
 
 	uint32 page = ptr_page_table[PTX(virtual_address)];
 	
 	if(!(page & PERM_PRESENT))
-		return E_PAGE_NOT_EXIST_IN_PF;
+		return 0;
 	
 
 	uint32 pa = (page & PAGE_MASK) | (virtual_address & ~PAGE_MASK);
