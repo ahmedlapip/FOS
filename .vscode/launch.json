@@ -1,15 +1,17 @@
 {
-  "version": "0.2.0",
-  "configurations": [
-    {
-      "type": "gdb",
-      "request": "attach",
-      "name": "debug FOS",
-      "remote": true,
-      "target": ":26000",
-      "cwd": "${workspaceRoot}",
-      "executable": "obj/kern/kernel",
-      "preLaunchTask": "build-debug"
-    }
-  ]
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "FOS Kernel Debug",
+            "type": "cppdbg",
+            "request": "launch",
+            "MIMode": "gdb",
+            "miDebuggerPath": "C:/msys64/mingw64/bin/gdb.exe",   // ← put your real path here
+            "program": "${workspaceFolder}/obj/kern/kernel",
+            "cwd": "${workspaceFolder}",
+            "miDebuggerArgs": "-ex \"target remote localhost:26000\"",
+            "externalConsole": true,
+            "stopAtEntry": true
+        }
+    ]
 }

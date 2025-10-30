@@ -221,7 +221,7 @@ void decrement_references(struct FrameInfo* ptr_frame_info)
 {
 	if (--(ptr_frame_info->references) == 0){
 		free_frame(ptr_frame_info);
-		ptr_frame_info->page_num = 0;
+		ptr_frame_info->page_num = -1;
 	}
 }
 
@@ -419,7 +419,7 @@ int map_frame(uint32 *ptr_page_directory, struct FrameInfo *ptr_frame_info, uint
 		else
 			unmap_frame(ptr_page_directory , virtual_address);
 	}
-	ptr_frame_info->page_num = virtual_address>>12;
+	ptr_frame_info->page_num = virtual_address & PAGE_MASK;
 	ptr_frame_info->references++;
 
 	/*********************************************************************************/
