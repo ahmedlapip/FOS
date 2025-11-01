@@ -123,7 +123,6 @@ void fault_handler(struct Trapframe *tf)
 	if (!userTrap)
 	{
 		struct cpu* c = mycpu();
-		//cprintf("trap from KERNEL\n");
 		if (cur_env && fault_va >= (uint32)cur_env->kstack && fault_va < (uint32)cur_env->kstack + PAGE_SIZE)
 			panic("User Kernel Stack: overflow exception!");
 		else if (fault_va >= (uint32)c->stack && fault_va < (uint32)c->stack + PAGE_SIZE)
@@ -159,18 +158,30 @@ void fault_handler(struct Trapframe *tf)
 	}
 	else
 	{
+		int perms = pt_get_page_permissions(faulted_env->env_page_directory, fault_va);
 		if (userTrap)
 		{
+			cprintf("user trap is : %d\n", fault_va);
 			/*============================================================================================*/
 			//TODO: [PROJECT'25.GM#3] FAULT HANDLER I - #2 Check for invalid pointers
 			//(e.g. pointing to unmarked user heap page, kernel or wrong access rights),
 			//your code is here
-
+			if (fault_va < USER_HEAP_MAX && fault_va >= USER_HEAP_START && (perms&PERM_UHPAGE) == 0)
+			{
+				env_exit();
+			}
+			else if (fault_va >= USER_TOP)
+			{
+				env_exit();
+			}
+			else if ((perms&PERM_WRITEABLE) == 0 && (perms&PERM_AVAILABLE))
+			{
+				env_exit();
+			}
 			/*============================================================================================*/
 		}
 
 		/*2022: Check if fault due to Access Rights */
-		int perms = pt_get_page_permissions(faulted_env->env_page_directory, fault_va);
 		if (perms & PERM_PRESENT)
 			panic("Page @va=%x is exist! page fault due to violation of ACCESS RIGHTS\n", fault_va) ;
 		/*============================================================================================*/
