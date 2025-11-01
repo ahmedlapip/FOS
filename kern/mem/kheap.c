@@ -1,5 +1,4 @@
 #include "kheap.h"
-
 #include <inc/memlayout.h>
 #include <inc/dynamic_allocator.h>
 #include <kern/conc/sleeplock.h>
@@ -62,7 +61,7 @@ void* kmalloc(unsigned int size)
 	//Comment the following line
 	//kpanic_into_prompt("kmalloc() is not implemented yet...!!");
 	int free_frames = LIST_SIZE(&MemFrameLists.free_frame_list);
-	cprintf("Available free frames before kmalloc of size %d: %d\n", size, free_frames);
+	//cprintf("Available free frames before kmalloc of size %d: %d\n", size, free_frames);
 	if(size == 0){
 		return NULL;
 	}
