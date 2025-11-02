@@ -170,7 +170,7 @@ void fault_handler(struct Trapframe *tf)
 			{
 				env_exit();
 			}
-			else if(fault_va >= USER_TOP)
+			else if(fault_va >= USER_LIMIT)
 			{
 				env_exit();
 			}
@@ -330,6 +330,7 @@ void __page_fault_handler_with_buffering(struct Env * curenv, uint32 fault_va)
 {
 	panic("this function is not required...!!");
 }
+
 
 
 
