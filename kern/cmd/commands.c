@@ -131,15 +131,15 @@ uint32 NUM_OF_COMMANDS  = (sizeof(commands)/sizeof(struct Command));
 //print name and description of each command
 int command_help(int number_of_arguments, char **arguments)
 {
-
 	int i;
 	for (i = 0; i < NUM_OF_COMMANDS; i++)
-		cprintf("%s - %s\n", commands[i].name, commands[i].description);
-
+	cprintf("%s - %s\n", commands[i].name, commands[i].description);
+	
 	cprintf("-------------------\n");
-
+	
 	for (i = 0; i < NUM_USER_PROGS; i++)
-		cprintf("run %s - %s [User Program]\n", ptr_UserPrograms[i].name, ptr_UserPrograms[i].desc);
+	cprintf("run %s - %s [User Program]\n", ptr_UserPrograms[i].name, ptr_UserPrograms[i].desc);
+	kheap_virtual_address(0);
 	return 0;
 }
 
@@ -429,7 +429,10 @@ int command_writeusermem(int number_of_arguments, char **arguments)
 	}
 	else
 	{
-		cprintf("wum command: invalid number of arguments\n") ;
+		//cprintf("wum command: invalid number of arguments\n") ;
+		int free_frames = LIST_SIZE(&MemFrameLists.free_frame_list);
+		cprintf("Available free frames before kmalloc of size :%d\n", free_frames);
+	
 	}
 	return 0;
 }
@@ -725,10 +728,9 @@ int command_run_program(int number_of_arguments, char **arguments)
 
 	if(env == NULL) return 0;
 	cprintf("\nEnvironment Id= %d\n",env->env_id);
-
+    
 	//[2] Place it in the NEW queue
 	sched_new_env(env);
-
 	numOfKheapVACalls = 0;
 
 	//[3] Run the created environment by adding it to the "ready" queue then invoke the scheduler to execute it

@@ -159,6 +159,7 @@ int allocate_frame(struct FrameInfo **ptr_frame_info)
 
 	if (*ptr_frame_info == NULL)
 	{
+		//return E_NO_MEM;
 		panic("ERROR: Kernel run out of memory... allocate_frame cannot find a free frame.\n");
 	}
 
@@ -170,7 +171,7 @@ int allocate_frame(struct FrameInfo **ptr_frame_info)
 	if((*ptr_frame_info)->isBuffered)
 	{
 		/*MUST UN-COMMENT THIS LINE*/
-		//pt_clear_page_table_entry((*ptr_frame_info)->proc->env_page_directory,(*ptr_frame_info)->va);
+		// pt_clear_page_table_entry((*ptr_frame_info)->proc->env_page_directory,(*ptr_frame_info)->va);
 	}
 
 	/**********************************************************
@@ -218,8 +219,10 @@ void free_frame(struct FrameInfo *ptr_frame_info)
 //
 void decrement_references(struct FrameInfo* ptr_frame_info)
 {
-	if (--(ptr_frame_info->references) == 0)
+	if (--(ptr_frame_info->references) == 0){
 		free_frame(ptr_frame_info);
+		ptr_frame_info->page_num = -1;
+	}
 }
 
 //
@@ -303,7 +306,7 @@ void * create_page_table(uint32 *ptr_directory, const uint32 virtual_address)
 	//cprintf("new table is created==================\n");
 	if(ptr_page_table == NULL)
 	{
-		panic("NOT ENOUGH KERNEL HEAP SPACE");
+		//panic("NOT ENOUGH KERNEL HEAP SPACE");
 	}
 	//cprintf("Table is created for va %x\n", virtual_address);
 	ptr_directory[PDX(virtual_address)] = CONSTRUCT_ENTRY(
@@ -416,6 +419,7 @@ int map_frame(uint32 *ptr_page_directory, struct FrameInfo *ptr_frame_info, uint
 		else
 			unmap_frame(ptr_page_directory , virtual_address);
 	}
+	ptr_frame_info->page_num = virtual_address & PAGE_MASK;
 	ptr_frame_info->references++;
 
 	/*********************************************************************************/
@@ -482,7 +486,7 @@ void unmap_frame(uint32 *ptr_page_directory, uint32 virtual_address)
 		if (ptr_frame_info->isBuffered && !CHECK_IF_KERNEL_ADDRESS((uint32)virtual_address))
 			cprintf("WARNING: Freeing BUFFERED frame at va %x!!!\n", virtual_address) ;
 		decrement_references(ptr_frame_info);
-
+		
 		/*********************************************************************************/
 		/*NEW'23 el7:)
 		 * unmap_frame(): KEEP THE VALUES OF THE AVAILABLE BITS*/

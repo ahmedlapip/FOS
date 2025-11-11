@@ -1,12 +1,10 @@
 #include "kheap.h"
-
 #include <inc/memlayout.h>
 #include <inc/dynamic_allocator.h>
 #include <kern/conc/sleeplock.h>
 #include <kern/proc/user_environment.h>
 #include <kern/mem/memory_manager.h>
 #include "../conc/kspinlock.h"
-
 //==================================================================================//
 //============================== GIVEN FUNCTIONS ===================================//
 //==================================================================================//
@@ -61,11 +59,143 @@ void* kmalloc(unsigned int size)
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #1 kmalloc
 	//Your code is here
 	//Comment the following line
-	kpanic_into_prompt("kmalloc() is not implemented yet...!!");
+	//kpanic_into_prompt("kmalloc() is not implemented yet...!!");
+	int free_frames = LIST_SIZE(&MemFrameLists.free_frame_list);
+	//cprintf("Available free frames before kmalloc of size %d: %d\n", size, free_frames);
+	if(size == 0){
+		return NULL;
+	}
+	//block allocator
+	if(size <= PAGE_SIZE/2){
+		return alloc_block(size);
+	}
+	size = ROUNDUP(size, PAGE_SIZE);
 
+	//page allocator
+	uint32* ptr_table;
+	//exact fit 
+	uint32 current_size = 0;
+	uint32 start_page = 0;
+	bool found = 0;
+	struct FrameInfo* start_fi = NULL;
+	for(uint32 i = kheapPageAllocStart; i < kheapPageAllocBreak; i += PAGE_SIZE)
+	{
+		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
+		if(ptr_fi == NULL)
+		{
+			if(!found){
+				start_page = i;
+				found = 1;
+			}
+			current_size += PAGE_SIZE;
+		}
+		else
+		{
+			if(current_size == size)
+			{
+				for(uint32 j = start_page; j < i; j += PAGE_SIZE)
+				{
+					int ret = get_page((void*)j);
+
+				}
+				// *((uint32*)start_page) = size;
+				start_fi = get_frame_info(ptr_page_directory, start_page, &ptr_table);
+				if(start_fi != NULL){
+					start_fi->page_size = size;
+				}
+				return (void*)start_page;
+			}
+			current_size = 0;
+			start_page = 0;
+			found = 0;
+		}
+		
+	}
+	if(current_size == size)
+	{
+		for(uint32 j = start_page; j < kheapPageAllocBreak; j += PAGE_SIZE)
+		{
+			int ret = get_page((void*)j);
+		}
+		// *((uint32*)start_page) = size;
+		start_fi = get_frame_info(ptr_page_directory, start_page, &ptr_table);
+		if(start_fi != NULL){
+			start_fi->page_size = size;
+		}
+		return (void*)start_page;
+	}
+
+
+	//worst fit
+	uint32 max_size = 0;
+	uint32 max_start_page = 0;
+	start_page = 0;
+	found = 0;
+	current_size = 0;
+	for(uint32 i = kheapPageAllocStart; i < kheapPageAllocBreak; i += PAGE_SIZE)
+	{
+		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
+
+		if(ptr_fi == NULL)
+		{
+			if(found == 0){
+				start_page = i;
+				found = 1;
+			}
+			current_size += PAGE_SIZE;
+		
+			if(current_size > max_size)
+			{
+				max_size = current_size;
+				max_start_page = start_page;
+			}
+	    }
+		else
+		{
+			current_size = 0;
+			start_page = 0;
+			found = 0;
+		}
+	}
+	if(max_size >= size)
+	{
+		for(uint32 j = max_start_page; j < max_start_page + size; j += PAGE_SIZE)
+		{
+			int ret = get_page((void*)j);
+		
+		}
+		// *((uint32*)max_start_page) = size;
+		start_fi = get_frame_info(ptr_page_directory, max_start_page, &ptr_table);
+		if(start_fi != NULL){
+			start_fi->page_size = size;
+		}
+		return (void*)max_start_page;
+	}
+
+
+	//Break extension
+	current_size = 0;
+	start_page = kheapPageAllocBreak;
+	
+	if(KERNEL_HEAP_MAX - kheapPageAllocBreak < size)
+	{
+		return NULL;
+	}
+	for(uint32 j = start_page; j < start_page + size; j += PAGE_SIZE)
+	{
+		int ret = get_page((void*)j);
+		
+	}
+	kheapPageAllocBreak += size;
+	// *((uint32*)start_page) = size;
+	
+	start_fi = get_frame_info(ptr_page_directory, start_page, &ptr_table);
+	if(start_fi != NULL){
+		start_fi->page_size = size;
+	}
+	return (void*)start_page;
 	//TODO: [PROJECT'25.BONUS#3] FAST PAGE ALLOCATOR
 }
-
 //=================================
 // [2] FREE SPACE FROM KERNEL HEAP:
 //=================================
@@ -73,8 +203,39 @@ void kfree(void* virtual_address)
 {
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #2 kfree
 	//Your code is here
+	uint32 va = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
+	// uint32 size = *((uint32*)va);
+	uint32* ptr_table;
+	struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,va, &ptr_table);
+	if(ptr_fi == NULL){
+		return;
+	}
+	uint32 size = ptr_fi->page_size;
+
+	if(size <= PAGE_SIZE/2){
+		free_block((void*)va);
+		return;
+	}	
+	
+	uint32 eva = ROUNDUP(va + size, PAGE_SIZE);
+	for (uint32 i = va; i < eva; i+=PAGE_SIZE) {
+		return_page((void*)i);
+	}
+	if(eva == kheapPageAllocBreak){
+		for (uint32 i = va - PAGE_SIZE; i >= kheapPageAllocStart; i-= PAGE_SIZE) {
+			ptr_fi = get_frame_info(ptr_page_directory,i , &ptr_table);
+			if(ptr_fi == NULL){
+				size += PAGE_SIZE;
+				continue;
+			}
+			if(ptr_fi->references > 0)
+				break;
+			size += PAGE_SIZE;
+		}
+		kheapPageAllocBreak -= size;
+	}
 	//Comment the following line
-	panic("kfree() is not implemented yet...!!");
+	//panic("kfree() is not implemented yet...!!");
 }
 
 //=================================
@@ -85,8 +246,16 @@ unsigned int kheap_virtual_address(unsigned int physical_address)
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #3 kheap_virtual_address
 	//Your code is here
 	//Comment the following line
-	panic("kheap_virtual_address() is not implemented yet...!!");
-
+	//panic("kheap_virtual_address() is not implemented yet...!!");
+	struct FrameInfo* ptr_fi = to_frame_info(physical_address);
+	if(ptr_fi->references == 0)
+	{
+		return 0;
+	}
+	uint32 page_num = ptr_fi->page_num;
+	unsigned int va = page_num | (physical_address & ~PAGE_MASK);
+	unsigned int pa = kheap_physical_address(va);
+	return (pa==0?0:va);
 	/*EFFICIENT IMPLEMENTATION ~O(1) IS REQUIRED */
 }
 
@@ -97,11 +266,25 @@ unsigned int kheap_physical_address(unsigned int virtual_address)
 {
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #4 kheap_physical_address
 	//Your code is here
-	//Comment the following line
-	panic("kheap_physical_address() is not implemented yet...!!");
+	uint32* ptr_page_table = NULL; 
+	uint32 ret = get_page_table(ptr_page_directory, virtual_address, &ptr_page_table);
 
+	if(ret == TABLE_NOT_EXIST)
+		return 0;
+
+	uint32 page = ptr_page_table[PTX(virtual_address)];
+	
+	if(!(page & PERM_PRESENT))
+		return 0;
+	
+
+	uint32 pa = (page & PAGE_MASK) | (virtual_address & ~PAGE_MASK);
+	return pa;
+	//Comment the following line
+	//panic("kheap_physical_address() is not implemented yet...!!");
 	/*EFFICIENT IMPLEMENTATION ~O(1) IS REQUIRED */
 }
+
 
 //=================================================================================//
 //============================== BONUS FUNCTION ===================================//
