@@ -274,7 +274,7 @@ if(wsSize < (faulted_env->page_WS_max_size))
 		{
 			panic("NOT ENOUGH MEMORY to allocate a new page for the page fault!");
 		}
-		map_frame(faulted_env->env_page_directory,frame_ptr, fault_va, PERM_USER | PERM_WRITEABLE | PERM_PRESENT);
+		map_frame(faulted_env->env_page_directory,frame_ptr, fault_va, PERM_USER | PERM_WRITEABLE );
 		int ret =  pf_read_env_page(faulted_env, (void*)fault_va);
 		if(ret == E_PAGE_NOT_EXIST_IN_PF)
 		{
@@ -330,6 +330,7 @@ void __page_fault_handler_with_buffering(struct Env * curenv, uint32 fault_va)
 {
 	panic("this function is not required...!!");
 }
+
 
 
 
