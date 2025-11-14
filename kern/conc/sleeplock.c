@@ -27,17 +27,36 @@ void init_sleeplock(struct sleeplock *lk, char *name)
 void acquire_sleeplock(struct sleeplock *lk)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #4 SLEEP LOCK - acquire_sleeplock
-	//Your code is here
-	//Comment the following line
-	panic("acquire_sleeplock() is not implemented yet...!!");
+
+	if (holding_sleeplock(lk)) {
+		panic("acquire_sleeplock: lock \"%s\" is already held by the same CPU.", lk->name);
+	}
+
+	acquire_kspinlock(&lk->lk);
+
+	while (lk->locked) {
+		sleep(&lk->chan, &lk->lk);
+	}
+	lk->locked = 1;
+	lk->pid = get_cpu_proc()->env_id;
+
+	release_kspinlock(&lk->lk);
 }
 
 void release_sleeplock(struct sleeplock *lk)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #5 SLEEP LOCK - release_sleeplock
-	//Your code is here
-	//Comment the following line
-	panic("release_sleeplock() is not implemented yet...!!");
+
+	if (!holding_sleeplock(lk)) {
+		panic("release_sleeplock: lock \"%s\" is either not held or held by another CPU.", lk->name);
+	}
+	acquire_kspinlock(&lk->lk);
+
+	wakeup_all(&lk->chan);
+	lk->locked = 0;
+	lk->pid = 0;
+	
+	release_kspinlock(&lk->lk);
 }
 
 int holding_sleeplock(struct sleeplock *lk)

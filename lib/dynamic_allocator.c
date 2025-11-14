@@ -47,7 +47,7 @@ void initialize_dynamic_allocator(uint32 daStart, uint32 daEnd)
     for (uint32 i = 0; i < (LOG2_MAX_SIZE - LOG2_MIN_SIZE + 1); i++) {
 		LIST_INIT(&freeBlockLists[i]);
 	}
-	for (uint32 i = to_page_idx(dynAllocStart); i < to_page_idx(dynAllocEnd); i++) {
+	for (uint32 i = to_page_idx((void *) dynAllocStart); i < to_page_idx((void *) dynAllocEnd); i++) {
 		LIST_INSERT_TAIL(&freePagesList, &pageBlockInfoArr[i]);
 	}
 }
@@ -158,12 +158,12 @@ void free_block(void *va)
 
 struct PageInfoElement * to_page_info(void * va) {
 	if ((uint32)va >= dynAllocEnd) return NULL;
-	uint32 idx = to_page_idx(va);
+	int idx = to_page_idx(va);
 	if (idx == -1 ) return NULL;
 	return &pageBlockInfoArr[idx];
 }
 
-uint32 to_page_idx(void * va) {
+int to_page_idx(void * va) {
 	if((uint32)va < dynAllocStart || (uint32)va > dynAllocEnd) {
 		return -1;
 	}
