@@ -29,8 +29,6 @@ void init_channel(struct Channel *chan, char *name)
 void sleep(struct Channel *chan, struct kspinlock* lk)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #1 CHANNEL - sleep
-	//Your code is here
-	//Comment the following line
 	release_kspinlock(lk);
 
 	acquire_kspinlock(&ProcessQueues.qlock);
@@ -43,7 +41,6 @@ void sleep(struct Channel *chan, struct kspinlock* lk)
 	release_kspinlock(&ProcessQueues.qlock);
 
 	acquire_kspinlock(lk);
-	// panic("sleep() is not implemented yet...!!");
 }
 
 //==================================================
