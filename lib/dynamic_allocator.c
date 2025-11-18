@@ -41,9 +41,6 @@ void initialize_dynamic_allocator(uint32 daStart, uint32 daEnd)
 	//==================================================================================
 	//==================================================================================
 	//TODO: [PROJECT'25.GM#1] DYNAMIC ALLOCATOR - #1 initialize_dynamic_allocator
-	//Your code is here
-	//Comment the following linetst
-	// panic("initialize_dynamic_allocator() Not implemented yet");
 	dynAllocEnd = daEnd;
 	dynAllocStart = daStart;
 	LIST_INIT(&freePagesList);
@@ -53,7 +50,6 @@ void initialize_dynamic_allocator(uint32 daStart, uint32 daEnd)
 	for (uint32 i = to_page_idx(dynAllocStart); i < to_page_idx(dynAllocEnd); i++) {
 		LIST_INSERT_TAIL(&freePagesList, &pageBlockInfoArr[i]);
 	}
-	// panic("initialize_dynamic_allocator() Not implemented yet");
 }
 
 //===========================
@@ -62,9 +58,6 @@ void initialize_dynamic_allocator(uint32 daStart, uint32 daEnd)
 __inline__ uint32 get_block_size(void *va)
 {
 	//TODO: [PROJECT'25.GM#1] DYNAMIC ALLOCATOR - #2 get_block_size
-	//Your code is here
-	//Comment the following line
-	//panic("get_block_size() Not implemented yet");
 	struct PageInfoElement * page = to_page_info(va);
 	return page->block_size;
 }
@@ -83,21 +76,15 @@ void *alloc_block(uint32 size)
 	//==================================================================================
 	//==================================================================================
 	//TODO: [PROJECT'25.GM#1] DYNAMIC ALLOCATOR - #3 alloc_block
-	//Your code is here
-	//Comment the following line
+
 	if (size == 0) return NULL;
 	uint32 closestBase = log2Ceil(MAX(size, DYN_ALLOC_MIN_BLOCK_SIZE));
 	uint32 closestSize = 1 << closestBase;
 	uint32 idx = closestBase - LOG2_MIN_SIZE;
-	if (LIST_SIZE(&freeBlockLists[idx])) {
-		struct BlockElement * block = LIST_FIRST(&freeBlockLists[idx]);
-		LIST_REMOVE(&freeBlockLists[idx], block);
-		struct PageInfoElement * page = to_page_info((void *)block);
-		page->num_of_free_blocks--;
-		*(uint32 *) block = closestSize;
-		return block;
+	if (!LIST_EMPTY(&freeBlockLists[idx])) {
+		return get_block_from_free_blocks(idx);
 	}
-	if (LIST_SIZE(&freePagesList)) {
+	if (!LIST_EMPTY(&freePagesList)) {
 		struct PageInfoElement * page = LIST_FIRST(&freePagesList);
 		LIST_REMOVE(&freePagesList, page);
 		uint32 pageVa = to_page_va(page);
@@ -109,21 +96,22 @@ void *alloc_block(uint32 size)
 			struct BlockElement * newBlock = (struct BlockElement *) (pageVa + (i * closestSize));
 			LIST_INSERT_TAIL(&freeBlockLists[idx], newBlock);
 		}
-		*(uint32 *) block = closestSize;
 		return block;
 	}
 	while (LIST_EMPTY(&freeBlockLists[idx]) && idx <= (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) idx++;
 	if (idx > (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {
 		panic("alloc_block(): No free blocks available");
 	}
+	return get_block_from_free_blocks(idx);
+	//TODO: [PROJECT'25.BONUS#1] DYNAMIC ALLOCATOR - block if no free block
+}
+
+struct BlockElement * get_block_from_free_blocks(uint32 idx) {
 	struct BlockElement * block = LIST_FIRST(&freeBlockLists[idx]);
 	LIST_REMOVE(&freeBlockLists[idx], block);
 	struct PageInfoElement * page = to_page_info((void *) block);
 	page->num_of_free_blocks--;
-	*(uint32 *) block = closestSize;
 	return block;
-	// panic("alloc_block() Not implemented yet");
-	//TODO: [PROJECT'25.BONUS#1] DYNAMIC ALLOCATOR - block if no free block
 }
 
 //===========================
@@ -141,9 +129,6 @@ void free_block(void *va)
 	//==================================================================================
 
 	//TODO: [PROJECT'25.GM#1] DYNAMIC ALLOCATOR - #4 free_block
-	//Your code is here
-	//Comment the following line
-	//panic("free_block() Not implemented yet");	
 	uint32 blockSize = get_block_size(va);
 	uint32 idx = log2Ceil(blockSize) - LOG2_MIN_SIZE;
 	struct PageInfoElement * page = to_page_info(va);

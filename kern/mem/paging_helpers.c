@@ -49,11 +49,18 @@ inline void pt_set_page_permissions(uint32* directory, uint32 virtual_address, u
 //===============================
 //Should get ALL page permissions of the given VA
 //If the page table not exist, return -1
-inline int pt_get_page_permissions(uint32* directory, uint32 virtual_address )
+inline int pt_get_page_permissions(uint32* directory, uint32 va )
 {
 	//TODO: PRACTICE: fill this function.
 	//Comment the following line
-	panic("pt_get_page_permissions() is not implemented yet!");
+	//panic("pt_get_page_permissions() is not implemented yet!");
+	int32* page_table = NULL;
+	get_page_table(directory,va, &page_table);
+	if (page_table != NULL)
+	{
+		return page_table[PTX(va)] & 0xfff;
+	}
+	return -1;
 }
 
 //===============================

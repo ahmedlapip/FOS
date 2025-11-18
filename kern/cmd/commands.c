@@ -728,10 +728,9 @@ int command_run_program(int number_of_arguments, char **arguments)
 
 	if(env == NULL) return 0;
 	cprintf("\nEnvironment Id= %d\n",env->env_id);
-
+    
 	//[2] Place it in the NEW queue
 	sched_new_env(env);
-
 	numOfKheapVACalls = 0;
 
 	//[3] Run the created environment by adding it to the "ready" queue then invoke the scheduler to execute it
