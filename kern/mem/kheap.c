@@ -1,4 +1,5 @@
 #include "kheap.h"
+
 #include <inc/memlayout.h>
 #include <inc/dynamic_allocator.h>
 #include <kern/conc/sleeplock.h>
@@ -61,7 +62,7 @@ void* kmalloc(unsigned int size)
 	//Comment the following line
 	//kpanic_into_prompt("kmalloc() is not implemented yet...!!");
 	int free_frames = LIST_SIZE(&MemFrameLists.free_frame_list);
-	//cprintf("Available free frames before kmalloc of size %d: %d\n", size, free_frames);
+	cprintf("Available free frames before kmalloc of size %d: %d\n", size, free_frames);
 	if(size == 0){
 		return NULL;
 	}
@@ -200,42 +201,48 @@ void* kmalloc(unsigned int size)
 // [2] FREE SPACE FROM KERNEL HEAP:
 //=================================
 void kfree(void* virtual_address) {
+	#if USE_KHEAP
 	acquire_kspinlock(&kheap_sl);
-	uint32 virtual_address_start = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
+	uint32 virtual_address_start = (uint32)virtual_address;
 	uint32* ptr_page_table;
-	struct FrameInfo* current_frame_info = get_frame_info(ptr_page_directory, virtual_address_start, &ptr_page_table);
+	struct FrameInfo* current_frame_info = get_frame_info(ptr_page_directory, ROUNDDOWN((uint32)virtual_address, PAGE_SIZE), &ptr_page_table);
 	if(current_frame_info == NULL){
 		release_kspinlock(&kheap_sl);
-		return;
+		panic("VIRTUAL ADDRESS NOT FOUND");
 	}
 	
 	uint32 va_size = current_frame_info->page_size;
 	
-	if(va_size <= DYN_ALLOC_MAX_BLOCK_SIZE){
-		free_block((void*)virtual_address_start);
+	if(virtual_address_start >= dynAllocStart && virtual_address_start < dynAllocEnd){
+		free_block(virtual_address);
 		release_kspinlock(&kheap_sl);
 		return;
 	}	
-	
-	uint32 virtual_address_end = ROUNDUP(virtual_address_start + va_size, PAGE_SIZE);
-	for (uint32 current_va = virtual_address_start; current_va < virtual_address_end; current_va+=PAGE_SIZE) {
-		return_page((void*)current_va);
-	}
-    
-	if(virtual_address_end == kheapPageAllocBreak){
-		for (uint32 i = virtual_address_start - PAGE_SIZE; i >= kheapPageAllocStart; i-= PAGE_SIZE) {
-			current_frame_info = get_frame_info(ptr_page_directory, i, &ptr_page_table);
-			if(current_frame_info == NULL){
-				va_size += PAGE_SIZE;
-				continue;
-			}
-			if(current_frame_info->references > 0)
-			break;
-			va_size += PAGE_SIZE;
+	else if(virtual_address_start >= kheapPageAllocStart && virtual_address_start < kheapPageAllocBreak){
+		virtual_address_start = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
+		uint32 virtual_address_end = ROUNDUP(virtual_address_start + va_size, PAGE_SIZE);
+		for (uint32 current_va = virtual_address_start; current_va < virtual_address_end; current_va+=PAGE_SIZE) {
+			return_page((void*)current_va);
 		}
-		kheapPageAllocBreak -= va_size;
+		
+		if(virtual_address_end == kheapPageAllocBreak){
+			for (uint32 current_va = virtual_address_start - PAGE_SIZE; current_va >= kheapPageAllocStart; current_va-= PAGE_SIZE) {
+				current_frame_info = get_frame_info(ptr_page_directory, current_va, &ptr_page_table);
+				if(current_frame_info == NULL){
+					va_size += PAGE_SIZE;
+				}
+				else
+					break; 
+			}
+			kheapPageAllocBreak -= va_size;
+		}
+	}
+	else{
+		release_kspinlock(&kheap_sl);
+		panic("VIRTUAL ADDRESS OUT OF BOUNDS");
 	}
 	release_kspinlock(&kheap_sl);
+	#endif
 }
 
 //=================================
@@ -263,6 +270,7 @@ unsigned int kheap_virtual_address(unsigned int physical_address)
 // [4] FIND PA OF GIVEN VA:
 //=================================
 unsigned int kheap_physical_address(unsigned int virtual_address) {
+	#if USE_KHEAP
 	uint32* ptr_page_table = NULL; 
 	uint32 ret = get_page_table(ptr_page_directory, virtual_address, &ptr_page_table);
 
@@ -277,6 +285,7 @@ unsigned int kheap_physical_address(unsigned int virtual_address) {
 
 	uint32 pa = (page & PAGE_MASK) | (virtual_address & ~PAGE_MASK);
 	return pa;
+	#endif
 }
 
 
