@@ -61,13 +61,15 @@ void* kmalloc(unsigned int size)
 	//Your code is here
 	//Comment the following line
 	//kpanic_into_prompt("kmalloc() is not implemented yet...!!");
-	int free_frames = LIST_SIZE(&MemFrameLists.free_frame_list);
-	cprintf("Available free frames before kmalloc of size %d: %d\n", size, free_frames);
+	acquire_kspinlock(&kheap_sl);
 	if(size == 0){
+		release_kspinlock(&kheap_sl);
 		return NULL;
 	}
+
 	//block allocator
-	if(size <= PAGE_SIZE/2){
+	if(size <= DYN_ALLOC_MAX_BLOCK_SIZE){
+		release_kspinlock(&kheap_sl);
 		return alloc_block(size);
 	}
 	size = ROUNDUP(size, PAGE_SIZE);
@@ -104,6 +106,7 @@ void* kmalloc(unsigned int size)
 				if(start_fi != NULL){
 					start_fi->page_size = size;
 				}
+				release_kspinlock(&kheap_sl);
 				return (void*)start_page;
 			}
 			current_size = 0;
@@ -123,6 +126,7 @@ void* kmalloc(unsigned int size)
 		if(start_fi != NULL){
 			start_fi->page_size = size;
 		}
+		release_kspinlock(&kheap_sl);
 		return (void*)start_page;
 	}
 
@@ -170,6 +174,7 @@ void* kmalloc(unsigned int size)
 		if(start_fi != NULL){
 			start_fi->page_size = size;
 		}
+		release_kspinlock(&kheap_sl);
 		return (void*)max_start_page;
 	}
 
@@ -180,6 +185,7 @@ void* kmalloc(unsigned int size)
 	
 	if(KERNEL_HEAP_MAX - kheapPageAllocBreak < size)
 	{
+		release_kspinlock(&kheap_sl);
 		return NULL;
 	}
 	for(uint32 j = start_page; j < start_page + size; j += PAGE_SIZE)
@@ -194,6 +200,7 @@ void* kmalloc(unsigned int size)
 	if(start_fi != NULL){
 		start_fi->page_size = size;
 	}
+	release_kspinlock(&kheap_sl);
 	return (void*)start_page;
 	//TODO: [PROJECT'25.BONUS#3] FAST PAGE ALLOCATOR
 }
