@@ -130,6 +130,8 @@ struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isW
 //=========================
 int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWritable, void* virtual_address) {
 	#if USE_KHEAP
+		struct Env* myenv = get_cpu_proc(); //The calling environment
+
 		if(find_share(ownerID, shareName) != NULL)
 			return E_SHARED_MEM_EXISTS;
 		
@@ -143,7 +145,10 @@ int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWr
 
 		uint32 start_va = (uint32)virtual_address;
 		uint32 end_va = ROUNDUP(start_va + size, PAGE_SIZE);
+		cprintf("size=%u\n", size);
+		int no_frames = 0;
 		for (uint32 current_va = start_va, shared_fs_idx = 0; current_va < end_va; current_va+=PAGE_SIZE, ++shared_fs_idx) {
+			++no_frames;
 			bool set_to_zero = 1;
 			int allocated = alloc_page(ptr_page_directory, current_va, isWritable ? PERM_WRITEABLE : PERM_NONE, set_to_zero);
 			if(allocated != 0)
@@ -154,11 +159,7 @@ int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWr
 				panic("No frame in create_shared_object");
 			shared_object->framesStorage[shared_fs_idx] = current_fi;
 		}
-		
-		struct Env* myenv = get_cpu_proc(); //The calling environment
-
-
-
+		cprintf("frames=%d\n", no_frames);
 		return shared_object->ID;
 		// This function should create the shared object at the given virtual address with the given size
 		// and return the ShareObjectID

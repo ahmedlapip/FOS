@@ -15,7 +15,6 @@
 uint32 uheapPageAllocStart ;
 uint32 uheapPageAllocBreak ;
 uint32 uheapPlaceStrategy ;
-
 //=================================================================
 void *malloc(uint32 size);
 void* smalloc(char *sharedVarName, uint32 size, uint8 isWritable);
@@ -23,8 +22,5 @@ void* sget(int32 ownerEnvID, char *sharedVarName);
 void free(void* virtual_address);
 void sfree(void* virtual_address);
 void *realloc(void *virtual_address, uint32 new_size);
-void* get_exact_fit(uint32 start_address, uint32 end_address, uint32 size);
-void* get_worst_fit(uint32 start_address, uint32 end_address, uint32 size);
-void* get_custom_fit(uint32 start_address, uint32 end_address, uint32 size);
 
 #endif

@@ -62,7 +62,7 @@ void* kmalloc(unsigned int size)
 	//Comment the following line
 	//kpanic_into_prompt("kmalloc() is not implemented yet...!!");
 	int free_frames = LIST_SIZE(&MemFrameLists.free_frame_list);
-	cprintf("Available free frames before kmalloc of size %d: %d\n", size, free_frames);
+	// cprintf("Available free frames before kmalloc of size %d: %d\n", size, free_frames);
 	if(size == 0){
 		return NULL;
 	}
@@ -215,8 +215,6 @@ void kfree(void* virtual_address) {
 	
 	if(virtual_address_start >= dynAllocStart && virtual_address_start < dynAllocEnd){
 		free_block(virtual_address);
-		release_kspinlock(&kheap_sl);
-		return;
 	}	
 	else if(virtual_address_start >= kheapPageAllocStart && virtual_address_start < kheapPageAllocBreak){
 		virtual_address_start = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
