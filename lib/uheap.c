@@ -10,8 +10,8 @@ bool is_allocated[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
 bool is_alloc(uint32 va){
 	return is_allocated[(va - USER_HEAP_START) / PAGE_SIZE];
 }
-static void *get_exact_fit(uint32 start_address, uint32 end_address, uint32 size) {
-	//TODO: FIX checking if page is allocated 
+
+void *get_exact_fit(uint32 start_address, uint32 end_address, uint32 size) {
 	for (uint32 current_va = start_address; current_va < end_address; current_va+=PAGE_SIZE) {
 		if(!is_alloc(current_va)){
 			uint32 available_size = PAGE_SIZE;
@@ -29,8 +29,7 @@ static void *get_exact_fit(uint32 start_address, uint32 end_address, uint32 size
 	return NULL;
 }
 
-static void *get_worst_fit(uint32 start_address, uint32 end_address, uint32 size) {
-	//TODO: FIX checking if page is allocated 
+void *get_worst_fit(uint32 start_address, uint32 end_address, uint32 size) {
 	uint32 max_size = 0, start_max = 0;
 	for (uint32 current_va = start_address; current_va < end_address; current_va+=PAGE_SIZE) {
 		if(!is_alloc(current_va)){
@@ -54,7 +53,7 @@ static void *get_worst_fit(uint32 start_address, uint32 end_address, uint32 size
 	return NULL;
 }
 
-static void *get_custom_fit(uint32 start_address, uint32 end_address, uint32 size) {
+void *get_custom_fit(uint32 start_address, uint32 end_address, uint32 size) {
 	size = ROUNDUP(size, PAGE_SIZE);
 	void* start_va = get_exact_fit(start_address, end_address, size);
 
@@ -71,7 +70,7 @@ static void *get_custom_fit(uint32 start_address, uint32 end_address, uint32 siz
 	return start_va;
 }
 
-static void mark_range(uint32 start_address, uint32 end_address){
+void mark_range(uint32 start_address, uint32 end_address){
 	for (uint32 current_va = start_address; current_va < end_address; current_va+= PAGE_SIZE) {
 		is_allocated[(current_va - USER_HEAP_START) / PAGE_SIZE] = 1;
 	}
@@ -89,7 +88,6 @@ void uheap_init()
 		uheapPlaceStrategy = sys_get_uheap_strategy();
 		uheapPageAllocStart = dynAllocEnd + PAGE_SIZE;
 		uheapPageAllocBreak = uheapPageAllocStart;
-
 		__firstTimeFlag = 0;
 	}
 }
@@ -160,7 +158,7 @@ void* smalloc(char *sharedVarName, uint32 size, uint8 isWritable) {
 		int ret = sys_create_shared_object(sharedVarName, size, isWritable, start_va);
 		if(ret == E_SHARED_MEM_EXISTS || ret == E_NO_SHARE){
 			if((uint32)start_va == uheapPageAllocBreak - size)
-			uheapPageAllocBreak = (uint32)start_va;
+				uheapPageAllocBreak = (uint32)start_va;
 			return NULL;
 		}
 		mark_range((uint32)start_va, ROUNDUP((uint32)start_va + size, PAGE_SIZE));
@@ -189,7 +187,7 @@ void* sget(int32 ownerEnvID, char *sharedVarName) {
 				uheapPageAllocBreak = (uint32)start_va;
 			return NULL;
 		}
-		mark_range((uint32)start_va, ROUNDDOWN((uint32)start_va + shared_obj_size, PAGE_SIZE));
+		mark_range((uint32)start_va, ROUNDUP((uint32)start_va + shared_obj_size, PAGE_SIZE));
 		return start_va;
 	#endif
 
