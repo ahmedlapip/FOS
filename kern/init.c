@@ -268,7 +268,7 @@ void FOS_initialize()
 			{
 				char cmd0[BUFLEN] = "khcustomfit";
 				char cmd1[BUFLEN] = "tst kheap CF fast"; //[0/1 GRADING] [time limit: 10 secs]
-				//execute_command(cmd0);
+				// execute_command(cmd0);
 				//execute_command(cmd1);
 			}
 			//TEST#X: BONUS - EXIT
