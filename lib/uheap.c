@@ -4,6 +4,7 @@
 //============================== GIVEN FUNCTIONS ===================================//
 //==================================================================================//
 bool is_allocated[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
+uint32 size_of_va[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
 //==============================================
 // [0] CUSTOM HELPER FUNCTIONS:
 //==============================================
@@ -76,6 +77,12 @@ void mark_range(uint32 start_address, uint32 end_address){
 	}
 	
 }
+void unmark_range(uint32 start_address, uint32 end_address){
+	for (uint32 current_va = start_address; current_va < end_address; current_va+= PAGE_SIZE) {
+		is_allocated[(current_va - USER_HEAP_START) / PAGE_SIZE] = 0;
+	}
+	
+}
 //==============================================
 // [1] INITIALIZE USER HEAP:
 //==============================================
@@ -122,15 +129,21 @@ void return_page(void* va)
 //=================================
 void* malloc(uint32 size)
 {
-	//==============================================================
-	//DON'T CHANGE THIS CODE========================================
-	uheap_init();
-	if (size == 0) return NULL ;
-	//==============================================================
-	//TODO: [PROJECT'25.IM#2] USER HEAP - #1 malloc
-	//Your code is here
-	//Comment the following line
-	panic("malloc() is not implemented yet...!!");
+	#if USE_KHEAP
+		uheap_init();
+		if (size == 0) return NULL ;
+		if(size<=DYN_ALLOC_MAX_BLOCK_SIZE){
+			return alloc_block(size);
+		}
+		size = ROUNDUP(size, PAGE_SIZE);
+		void* start_va = get_custom_fit(uheapPageAllocStart,uheapPageAllocBreak,size);
+		if(start_va == NULL)
+			return NULL;
+		sys_allocate_user_mem(start_va,size);
+		mark_range(start_va,start_va+size);
+		size_of_va[(uint32)(start_va-USER_HEAP_START)/PAGE_SIZE]=size;
+		return start_va;
+	#endif
 }
 
 //=================================
@@ -138,10 +151,34 @@ void* malloc(uint32 size)
 //=================================
 void free(void* virtual_address)
 {
-	//TODO: [PROJECT'25.IM#2] USER HEAP - #3 free
-	//Your code is here
-	//Comment the following line
-	panic("free() is not implemented yet...!!");
+	
+	uint32 start_va = virtual_address;
+	if(virtual_address>=USER_HEAP_MAX||virtual_address<USER_HEAP_START)
+		panic("invalid address");
+	if(virtual_address<dynAllocEnd&&virtual_address>=dynAllocStart){
+		free_block(virtual_address);
+		return;
+	}
+	start_va = ROUNDDOWN(start_va,PAGE_SIZE);
+	uint32 size = size_of_va[(start_va-USER_HEAP_START)/PAGE_SIZE];
+	size_of_va[(start_va-USER_HEAP_START)/PAGE_SIZE]=0;
+	if(size==0){
+		panic("not reserved");
+	}
+	uint32 end_va = start_va+size;
+	sys_free_user_mem(start_va,size);
+	unmark_range(start_va,end_va);
+	if(end_va==uheapPageAllocBreak){
+		for (uint32 current_va = start_va - PAGE_SIZE; current_va >= uheapPageAllocStart; current_va-= PAGE_SIZE) {
+			if(!is_alloc(current_va)){
+				uheapPageAllocBreak-=PAGE_SIZE;
+			}else{
+				break;
+			}
+		}
+		uheapPageAllocBreak-=size;
+	}
+	
 }
 
 //=================================
