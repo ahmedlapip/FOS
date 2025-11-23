@@ -4,7 +4,7 @@
 void
 env_sleep(uint32 approxMilliSeconds)
 {
-//	cprintf("%s go to sleep...\n", myEnv->prog_name);
+	// cprintf("%s go to sleep...\n", myEnv->prog_name);
 	uint32 time_in_cycles=approxMilliSeconds*CYCLES_PER_MILLISEC;
 	uint32 cycles_counter =0;
 

@@ -47,7 +47,7 @@ void initialize_dynamic_allocator(uint32 daStart, uint32 daEnd)
     for (uint32 i = 0; i < (LOG2_MAX_SIZE - LOG2_MIN_SIZE + 1); i++) {
 		LIST_INIT(&freeBlockLists[i]);
 	}
-	for (uint32 i = to_page_idx(dynAllocStart); i < to_page_idx(dynAllocEnd); i++) {
+	for (uint32 i = to_page_idx((void *) dynAllocStart); i < to_page_idx((void *) dynAllocEnd); i++) {
 		LIST_INSERT_TAIL(&freePagesList, &pageBlockInfoArr[i]);
 	}
 }
@@ -92,14 +92,14 @@ void *alloc_block(uint32 size)
 		page->block_size = closestSize;
 		page->num_of_free_blocks = (PAGE_SIZE / closestSize) - 1;
 		struct BlockElement * block = (struct BlockElement *) pageVa;
-		for (uint32 i = 1; i < PAGE_SIZE / closestSize; i++) {
-			struct BlockElement * newBlock = (struct BlockElement *) (pageVa + (i * closestSize));
+		for (uint32 i = closestSize; i < PAGE_SIZE; i += closestSize) {
+			struct BlockElement * newBlock = (struct BlockElement *) (pageVa + i);
 			LIST_INSERT_TAIL(&freeBlockLists[idx], newBlock);
 		}
 		return block;
 	}
 	while (LIST_EMPTY(&freeBlockLists[idx]) && idx <= (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) idx++;
-	if (idx > (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {
+	if (idx > (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {		
 		panic("alloc_block(): No free blocks available");
 	}
 	return get_block_from_free_blocks(idx);
@@ -157,13 +157,13 @@ void free_block(void *va)
 }
 
 struct PageInfoElement * to_page_info(void * va) {
-	if ((uint32)va >= dynAllocEnd) return NULL;
-	uint32 idx = to_page_idx(va);
-	if (idx == -1 ) return NULL;
+	if ((uint32)va >= dynAllocEnd) panic("No page found for this va.");
+	int idx = to_page_idx(va);
+	if (idx == -1) panic("No page found for this va.");
 	return &pageBlockInfoArr[idx];
 }
 
-uint32 to_page_idx(void * va) {
+int to_page_idx(void * va) {
 	if((uint32)va < dynAllocStart || (uint32)va > dynAllocEnd) {
 		return -1;
 	}

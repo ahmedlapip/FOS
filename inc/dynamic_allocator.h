@@ -57,7 +57,7 @@ void *realloc_block(void* va, uint32 new_size);
 // Helper functions
 uint32 log2Ceil(uint32 x);
 struct PageInfoElement * to_page_info(void * va);
-uint32 to_page_idx(void * va);
+int to_page_idx(void * va);
 struct BlockElement * get_block_from_free_blocks(uint32 idx);
 
 #endif
