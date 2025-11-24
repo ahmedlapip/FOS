@@ -222,8 +222,7 @@ void sched_init_PRIRR(uint8 numOfPriorities, uint8 quantum, uint32 starvThresh)
 		num_of_ready_queues = numOfPriorities;
 
 		#if USE_KHEAP
-		sched_delete_ready_queues();
-		quantums = kmalloc(num_of_ready_queues * sizeof(uint8));
+		kfree(ProcessQueues.env_ready_queues);
 		ProcessQueues.env_ready_queues = kmalloc(sizeof(struct Env_Queue) * num_of_ready_queues);
 		#endif
 
