@@ -3,7 +3,86 @@
 //==================================================================================//
 //============================== GIVEN FUNCTIONS ===================================//
 //==================================================================================//
+bool is_allocated[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
+uint32 size_of_va[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
+//==============================================
+// [0] CUSTOM HELPER FUNCTIONS:
+//==============================================
+bool is_alloc(uint32 va){
+	return is_allocated[(va - USER_HEAP_START) / PAGE_SIZE];
+}
 
+void *get_exact_fit(uint32 start_address, uint32 end_address, uint32 size) {
+	for (uint32 current_va = start_address; current_va < end_address; current_va+=PAGE_SIZE) {
+		if(!is_alloc(current_va)){
+			uint32 available_size = PAGE_SIZE;
+			uint32 j = current_va + PAGE_SIZE;
+			while(j < end_address && !is_alloc(j)){
+				j += PAGE_SIZE;
+				available_size += PAGE_SIZE;
+			}
+			if(available_size == size){
+				return (void *)current_va;
+			}
+			current_va = j;
+		}
+	}
+	return NULL;
+}
+
+void *get_worst_fit(uint32 start_address, uint32 end_address, uint32 size) {
+	uint32 max_size = 0, start_max = 0;
+	for (uint32 current_va = start_address; current_va < end_address; current_va+=PAGE_SIZE) {
+		if(!is_alloc(current_va)){
+			uint32 available_size = PAGE_SIZE;
+			uint32 j = current_va + PAGE_SIZE;
+			
+			while(j < end_address && !is_alloc(j)){
+				j += PAGE_SIZE;
+				available_size += PAGE_SIZE;
+			}
+			if(available_size > max_size){
+				start_max = current_va;
+				max_size = available_size;
+			}
+			current_va = j;
+		}
+	}
+	
+	if(max_size > size)
+		return (void *)start_max;
+	return NULL;
+}
+
+void *get_custom_fit(uint32 start_address, uint32 end_address, uint32 size) {
+	size = ROUNDUP(size, PAGE_SIZE);
+	void* start_va = get_exact_fit(start_address, end_address, size);
+
+	if(!start_va){
+		start_va = get_worst_fit(start_address, end_address, size);
+	}
+
+	if(!start_va){
+		if(USER_HEAP_MAX - uheapPageAllocBreak < size)
+			return NULL;
+		start_va = (void *)uheapPageAllocBreak;
+		uheapPageAllocBreak += size;
+	}
+	return start_va;
+}
+
+void mark_range(uint32 start_address, uint32 end_address){
+	for (uint32 current_va = start_address; current_va < end_address; current_va+= PAGE_SIZE) {
+		is_allocated[(current_va - USER_HEAP_START) / PAGE_SIZE] = 1;
+	}
+	
+}
+void unmark_range(uint32 start_address, uint32 end_address){
+	for (uint32 current_va = start_address; current_va < end_address; current_va+= PAGE_SIZE) {
+		is_allocated[(current_va - USER_HEAP_START) / PAGE_SIZE] = 0;
+	}
+	
+}
 //==============================================
 // [1] INITIALIZE USER HEAP:
 //==============================================
@@ -17,7 +96,6 @@ void uheap_init()
 		uheapPlaceStrategy = sys_get_uheap_strategy();
 		uheapPageAllocStart = dynAllocEnd + PAGE_SIZE;
 		uheapPageAllocBreak = uheapPageAllocStart;
-
 		__firstTimeFlag = 0;
 	}
 	init_uspinlock(&lock, "user heap lock", 1);
@@ -63,15 +141,21 @@ void return_page(void* va)
 //=================================
 void* malloc(uint32 size)
 {
-	//==============================================================
-	//DON'T CHANGE THIS CODE========================================
-	uheap_init();
-	if (size == 0) return NULL ;
-	//==============================================================
-	//TODO: [PROJECT'25.IM#2] USER HEAP - #1 malloc
-	//Your code is here
-	//Comment the following line
-	panic("malloc() is not implemented yet...!!");
+	#if USE_KHEAP
+		uheap_init();
+		if (size == 0) return NULL ;
+		if(size<=DYN_ALLOC_MAX_BLOCK_SIZE){
+			return alloc_block(size);
+		}
+		size = ROUNDUP(size, PAGE_SIZE);
+		void* start_va = get_custom_fit(uheapPageAllocStart,uheapPageAllocBreak,size);
+		if(start_va == NULL)
+			return NULL;
+		sys_allocate_user_mem(start_va,size);
+		mark_range(start_va,start_va+size);
+		size_of_va[(uint32)(start_va-USER_HEAP_START)/PAGE_SIZE]=size;
+		return start_va;
+	#endif
 }
 
 //=================================
@@ -79,43 +163,83 @@ void* malloc(uint32 size)
 //=================================
 void free(void* virtual_address)
 {
-	//TODO: [PROJECT'25.IM#2] USER HEAP - #3 free
-	//Your code is here
-	//Comment the following line
-	panic("free() is not implemented yet...!!");
+	
+	uint32 start_va = virtual_address;
+	if(virtual_address>=USER_HEAP_MAX||virtual_address<USER_HEAP_START)
+		panic("invalid address");
+	if(virtual_address<dynAllocEnd&&virtual_address>=dynAllocStart){
+		free_block(virtual_address);
+		return;
+	}
+	start_va = ROUNDDOWN(start_va,PAGE_SIZE);
+	uint32 size = size_of_va[(start_va-USER_HEAP_START)/PAGE_SIZE];
+	size_of_va[(start_va-USER_HEAP_START)/PAGE_SIZE]=0;
+	if(size==0){
+		panic("not reserved");
+	}
+	uint32 end_va = start_va+size;
+	sys_free_user_mem(start_va,size);
+	unmark_range(start_va,end_va);
+	if(end_va==uheapPageAllocBreak){
+		for (uint32 current_va = start_va - PAGE_SIZE; current_va >= uheapPageAllocStart; current_va-= PAGE_SIZE) {
+			if(!is_alloc(current_va)){
+				uheapPageAllocBreak-=PAGE_SIZE;
+			}else{
+				break;
+			}
+		}
+		uheapPageAllocBreak-=size;
+	}
+	
 }
 
 //=================================
 // [3] ALLOCATE SHARED VARIABLE:
 //=================================
-void* smalloc(char *sharedVarName, uint32 size, uint8 isWritable)
-{
-	//==============================================================
-	//DON'T CHANGE THIS CODE========================================
-	uheap_init();
-	if (size == 0) return NULL ;
-	//==============================================================
+void* smalloc(char *sharedVarName, uint32 size, uint8 isWritable) {
+	#if USE_KHEAP
+		uheap_init();
+		if (size == 0) return NULL ;
+		void* start_va = get_custom_fit(uheapPageAllocStart, uheapPageAllocBreak, size);
+		if(start_va == NULL)
+			return NULL;
 
-	//TODO: [PROJECT'25.IM#3] SHARED MEMORY - #2 smalloc
-	//Your code is here
-	//Comment the following line
-	panic("smalloc() is not implemented yet...!!");
+		int ret = sys_create_shared_object(sharedVarName, size, isWritable, start_va);
+		if(ret == E_SHARED_MEM_EXISTS || ret == E_NO_SHARE){
+			if((uint32)start_va == uheapPageAllocBreak - size)
+				uheapPageAllocBreak = (uint32)start_va;
+			return NULL;
+		}
+		mark_range((uint32)start_va, ROUNDUP((uint32)start_va + size, PAGE_SIZE));
+		return start_va;
+	#endif
 }
 
 //========================================
 // [4] SHARE ON ALLOCATED SHARED VARIABLE:
 //========================================
-void* sget(int32 ownerEnvID, char *sharedVarName)
-{
-	//==============================================================
-	//DON'T CHANGE THIS CODE========================================
-	uheap_init();
-	//==============================================================
+void* sget(int32 ownerEnvID, char *sharedVarName) {
+	#if USE_KHEAP
+		//==============================================================
+		//DON'T CHANGE THIS CODE========================================
+		uheap_init();
+		//==============================================================
+		int shared_obj_size = sys_size_of_shared_object(ownerEnvID, sharedVarName);
+		if(shared_obj_size == E_SHARED_MEM_NOT_EXISTS)
+			return NULL;
+		void *start_va = get_custom_fit(uheapPageAllocStart, uheapPageAllocBreak, shared_obj_size);
+		if(start_va == NULL)
+			return NULL;
+		int ret = sys_get_shared_object(ownerEnvID, sharedVarName, start_va);
+		if(ret == E_SHARED_MEM_NOT_EXISTS){
+			if((uint32)start_va == uheapPageAllocBreak - shared_obj_size)
+				uheapPageAllocBreak = (uint32)start_va;
+			return NULL;
+		}
+		mark_range((uint32)start_va, ROUNDUP((uint32)start_va + shared_obj_size, PAGE_SIZE));
+		return start_va;
+	#endif
 
-	//TODO: [PROJECT'25.IM#3] SHARED MEMORY - #4 sget
-	//Your code is here
-	//Comment the following line
-	panic("sget() is not implemented yet...!!");
 }
 
 
@@ -174,3 +298,4 @@ void sfree(void* virtual_address)
 //==================================================================================//
 //========================== MODIFICATION FUNCTIONS ================================//
 //==================================================================================//
+

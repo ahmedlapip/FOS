@@ -102,55 +102,101 @@ int size_of_shared_object(int32 ownerID, char* shareName)
 //Allocates a new shared object and initialize its member
 //It dynamically creates the "framesStorage"
 //Return: allocatedObject (pointer to struct Share) passed by reference
-struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isWritable)
-{
-	//TODO: [PROJECT'25.IM#3] SHARED MEMORY - #1 alloc_share
-	//Your code is here
-	//Comment the following line
-	panic("alloc_share() is not implemented yet...!!");
+struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isWritable) {
+	#if USE_KHEAP
+		struct Share* new_share = kmalloc(sizeof(struct Share));
+		if(new_share == NULL)
+			return NULL;
+		uint32 frameStorage_size = (ROUNDUP(size, PAGE_SIZE) / PAGE_SIZE) * sizeof(struct FrameInfo*);
+		new_share->framesStorage = kmalloc(frameStorage_size);
+		if(new_share->framesStorage == NULL){
+			kfree(new_share);
+			return NULL;	
+		}
+		memset(new_share->framesStorage, 0, frameStorage_size);
+		new_share->size = size;
+		new_share->ownerID = ownerID;
+		new_share->references = 1;
+		new_share->ID = (((uint32)new_share) << 1) >> 1;
+		new_share->isWritable = isWritable;
+		strcpy(new_share->name, shareName);
+		return new_share;
+	#endif
 }
 
 
 //=========================
 // [4] Create Share Object:
 //=========================
-int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWritable, void* virtual_address)
-{
-	//TODO: [PROJECT'25.IM#3] SHARED MEMORY - #3 create_shared_object
-	//Your code is here
-	//Comment the following line
-	panic("create_shared_object() is not implemented yet...!!");
+int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWritable, void* virtual_address) {
+	#if USE_KHEAP
+		struct Env* myenv = get_cpu_proc(); //The calling environment
+		
+		if(find_share(ownerID, shareName) != NULL)
+			return E_SHARED_MEM_EXISTS;
+		
+		struct Share* shared_object = alloc_share(ownerID, shareName, size, isWritable);
+		if(shared_object == NULL)
+			return E_NO_SHARE;
 
-	struct Env* myenv = get_cpu_proc(); //The calling environment
+		acquire_kspinlock(&AllShares.shareslock);
+		LIST_INSERT_HEAD(&AllShares.shares_list, shared_object);
+		release_kspinlock(&AllShares.shareslock);
 
-	// This function should create the shared object at the given virtual address with the given size
-	// and return the ShareObjectID
-	// RETURN:
-	//	a) ID of the shared object (its VA after masking out its msb) if success
-	//	b) E_SHARED_MEM_EXISTS if the shared object already exists
-	//	c) E_NO_SHARE if failed to create a shared object
+		uint32 start_va = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
+		uint32 end_va = ROUNDUP(start_va + size, PAGE_SIZE);
+		for (uint32 current_va = start_va, shared_fs_idx = 0; current_va < end_va; current_va+=PAGE_SIZE, ++shared_fs_idx) {
+			bool set_to_zero = 1;
+			uint32 perms = PERM_WRITEABLE | PERM_UHPAGE | PERM_USER;
+			int allocated = alloc_page(myenv->env_page_directory, current_va, perms, set_to_zero);
+			if(allocated != 0)
+				panic("Allocation error in create_shared_object");
+			
+			uint32 *ptr_pt;
+			struct FrameInfo *current_fi = get_frame_info(myenv->env_page_directory, current_va, &ptr_pt);
+			if(!current_fi || !ptr_pt)
+				panic("No frame in create_shared_object");
+			shared_object->framesStorage[shared_fs_idx] = current_fi;
+
+		}
+		return shared_object->ID;
+		// This function should create the shared object at the given virtual address with the given size
+		// and return the ShareObjectID
+		// RETURN:
+		//	a) ID of the shared object (its VA after masking out its msb) if success
+		//	b) E_SHARED_MEM_EXISTS if the shared object already exists
+		//	c) E_NO_SHARE if failed to create a shared object
+	#endif
 }
 
 
 //======================
 // [5] Get Share Object:
 //======================
-int get_shared_object(int32 ownerID, char* shareName, void* virtual_address)
-{
-	//TODO: [PROJECT'25.IM#3] SHARED MEMORY - #5 get_shared_object
-	//Your code is here
-	//Comment the following line
-	panic("get_shared_object() is not implemented yet...!!");
+int get_shared_object(int32 ownerID, char* shareName, void* virtual_address) {
+	#if USE_KHEAP
+		struct Env* myenv = get_cpu_proc(); //The calling environment
+		struct Share* shared_obj = find_share(ownerID, shareName);
+		if(shared_obj == NULL)
+			return E_SHARED_MEM_NOT_EXISTS;
 
-	struct Env* myenv = get_cpu_proc(); //The calling environment
+		uint32 start_va = (uint32)virtual_address;
+		uint32 end_va = ROUNDUP(start_va + shared_obj->size, PAGE_SIZE);
+		for (uint32 current_va = start_va, shared_fs_idx = 0; current_va < end_va; current_va+=PAGE_SIZE, ++shared_fs_idx) {
+			int ret = map_frame(myenv->env_page_directory, shared_obj->framesStorage[shared_fs_idx], current_va, (shared_obj->isWritable ? PERM_WRITEABLE : PERM_NONE) | PERM_UHPAGE | PERM_USER);
+			if(ret != 0)
+				panic("COULDN'T MAP FRAME AT get_shared_object");
+		}
+		++shared_obj->references;
+		return shared_obj->ID;
 
-	// 	This function should share the required object in the heap of the current environment
-	//	starting from the given virtual_address with the specified permissions of the object: read_only/writable
-	// 	and return the ShareObjectID
-	// RETURN:
-	//	a) ID of the shared object (its VA after masking out its msb) if success
-	//	b) E_SHARED_MEM_NOT_EXISTS if the shared object is not exists
-
+		// 	This function should share the required object in the heap of the current environment
+		//	starting from the given virtual_address with the specified permissions of the object: read_only/writable
+		// 	and return the ShareObjectID
+		// RETURN:
+		//	a) ID of the shared object (its VA after masking out its msb) if success
+		//	b) E_SHARED_MEM_NOT_EXISTS if the shared object is not exists
+	#endif
 }
 
 //==================================================================================//
@@ -182,7 +228,7 @@ int delete_shared_object(int32 sharedObjectID, void *startVA)
 
 	struct Env* myenv = get_cpu_proc(); //The calling environment
 
-	// This function should free (delete) the shared object from the User Heapof the current environment
+	// This function should free (delete) the shared object from the User Heap of the current environment
 	// If this is the last shared env, then the "frames_store" should be cleared and the shared object should be deleted
 	// RETURN:
 	//	a) 0 if success
