@@ -59,5 +59,8 @@ uint32 log2Ceil(uint32 x);
 struct PageInfoElement * to_page_info(void * va);
 int to_page_idx(void * va);
 struct BlockElement * get_block_from_free_blocks(uint32 idx);
+bool can_allocate(uint32 size);
+bool block_process_on_allocator_channel();
+void wakeup_all_on_allocator_channel();
 
 #endif

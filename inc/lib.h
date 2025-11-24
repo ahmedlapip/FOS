@@ -112,6 +112,10 @@ void 	sys_utilities(char* utilityName, int value);
 //2025
 int 	sys_get_optimal_num_faults();
 
+void sys_block_process(struct uspinlock * lock);
+
+void sys_wakeup_all();
+
 /* concurrency.c */
 void env_sleep(uint32 apprxMilliSeconds);
 uint32 busy_wait(uint32 loopMax);

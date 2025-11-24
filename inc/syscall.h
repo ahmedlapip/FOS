@@ -54,6 +54,8 @@ enum
 	//Your code is here
 
 	//=====================================================================
+	SYS_block_process,
+	SYS_wakeup_all,
 	NSYSCALLS
 };
 
