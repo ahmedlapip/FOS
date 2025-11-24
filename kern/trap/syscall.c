@@ -523,6 +523,13 @@ void sys_bypassPageFault(uint8 instrLength)
 	bypassInstrLength = instrLength;
 }
 
+void sys_block_process() {
+	sleep(&allocator_channel, NULL);
+}
+
+void sys_wakeup_all() {
+	wakeup_all(&allocator_channel);
+}
 
 /**************************************************************************/
 /************************* SYSTEM CALLS HANDLER ***************************/
@@ -714,6 +721,12 @@ uint32 syscall(uint32 syscallno, uint32 a1, uint32 a2, uint32 a3, uint32 a4, uin
 
 	case SYS_get_optimal_num_faults:
 		return sys_get_optimal_num_faults();
+	case SYS_block_process:
+		sys_block_process();
+		return 0;
+	case SYS_wakeup_all:
+		sys_wakeup_all();
+		return 0;
 
 	case NSYSCALLS:
 		return 	-E_INVAL;

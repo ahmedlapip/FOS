@@ -1,5 +1,6 @@
 #ifndef FOS_INC_UHEAP_H
 #define FOS_INC_UHEAP_H 1
+#include <inc/uspinlock.h>
 
 //Values for user heap placement strategy
 #define UHP_PLACE_FIRSTFIT 	0x1
@@ -15,6 +16,7 @@
 uint32 uheapPageAllocStart ;
 uint32 uheapPageAllocBreak ;
 uint32 uheapPlaceStrategy ;
+struct uspinlock lock;
 
 //=================================================================
 void *malloc(uint32 size);

@@ -78,6 +78,11 @@ void *alloc_block(uint32 size)
 	//TODO: [PROJECT'25.GM#1] DYNAMIC ALLOCATOR - #3 alloc_block
 
 	if (size == 0) return NULL;
+	while (!can_allocate(size)) {
+		if (!block_process_on_allocator_channel()) {
+			panic("alloc_block(): No free blocks available");
+		}
+	}
 	uint32 closestBase = log2Ceil(MAX(size, DYN_ALLOC_MIN_BLOCK_SIZE));
 	uint32 closestSize = 1 << closestBase;
 	uint32 idx = closestBase - LOG2_MIN_SIZE;
@@ -92,14 +97,14 @@ void *alloc_block(uint32 size)
 		page->block_size = closestSize;
 		page->num_of_free_blocks = (PAGE_SIZE / closestSize) - 1;
 		struct BlockElement * block = (struct BlockElement *) pageVa;
-		for (uint32 i = closestSize; i < PAGE_SIZE; i += closestSize) {
-			struct BlockElement * newBlock = (struct BlockElement *) (pageVa + i);
+		for (uint32 i = 1; i < PAGE_SIZE / closestSize; i += 1) {
+			struct BlockElement * newBlock = (struct BlockElement *) (pageVa + (i * closestSize));
 			LIST_INSERT_TAIL(&freeBlockLists[idx], newBlock);
 		}
 		return block;
 	}
 	while (LIST_EMPTY(&freeBlockLists[idx]) && idx <= (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) idx++;
-	if (idx > (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {		
+	if (idx > (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {
 		panic("alloc_block(): No free blocks available");
 	}
 	return get_block_from_free_blocks(idx);
@@ -112,6 +117,16 @@ struct BlockElement * get_block_from_free_blocks(uint32 idx) {
 	struct PageInfoElement * page = to_page_info((void *) block);
 	page->num_of_free_blocks--;
 	return block;
+}
+
+bool can_allocate(uint32 size) {
+	uint32 closestBase = log2Ceil(MAX(size, DYN_ALLOC_MIN_BLOCK_SIZE));
+	uint32 closestSize = 1 << closestBase;
+	uint32 idx = closestBase - LOG2_MIN_SIZE;
+	if (!LIST_EMPTY(&freeBlockLists[idx])) return 1;
+	if (!LIST_EMPTY(&freePagesList)) return 1;
+	while (LIST_EMPTY(&freeBlockLists[idx]) && idx <= (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) idx++;
+	return idx <= (LOG2_MAX_SIZE - LOG2_MIN_SIZE);
 }
 
 //===========================
@@ -154,6 +169,7 @@ void free_block(void *va)
 		LIST_INSERT_TAIL(&freeBlockLists[idx], (struct BlockElement *) va);
 		page->num_of_free_blocks++;
 	}
+	wakeup_all_on_allocator_channel();
 }
 
 struct PageInfoElement * to_page_info(void * va) {
@@ -183,7 +199,58 @@ void *realloc_block(void* va, uint32 new_size)
 	//TODO: [PROJECT'25.BONUS#2] KERNEL REALLOC - realloc_block
 	//Your code is here
 	//Comment the following line
-	panic("realloc_block() Not implemented yet");
+
+	if (new_size > DYN_ALLOC_MAX_BLOCK_SIZE) {
+		panic("new_size exceeds dynamic allocator block max size.");
+	}
+	uint32 closestBase = log2Ceil(MAX(new_size, DYN_ALLOC_MIN_BLOCK_SIZE));
+	uint32 closestSize = 1 << closestBase;
+	uint32 idx = closestBase - LOG2_MIN_SIZE;
+	int oldBlockIdx = -1;
+	bool isFromAllocator = (uint32) va >= dynAllocStart && (uint32) va < dynAllocEnd;
+	if (isFromAllocator) {
+		uint32 oldBlockSize = get_block_size(va);
+		if (oldBlockSize == closestSize) {
+			return va;
+		}
+		oldBlockIdx = log2Ceil(oldBlockSize) - LOG2_MIN_SIZE;
+	}
+	if (!LIST_EMPTY(&freeBlockLists[idx])) {
+		if (isFromAllocator) {
+			free_block(va);
+		}
+		return get_block_from_free_blocks(idx);
+	}
+	if (!LIST_EMPTY(&freePagesList)) {
+		struct PageInfoElement * page = LIST_FIRST(&freePagesList);
+		LIST_REMOVE(&freePagesList, page);
+		uint32 pageVa = to_page_va(page);
+		get_page((void *)pageVa);
+		page->block_size = closestSize;
+		page->num_of_free_blocks = (PAGE_SIZE / closestSize) - 1;
+		struct BlockElement * block = (struct BlockElement *) pageVa;
+		for (uint32 i = closestSize; i < PAGE_SIZE; i += closestSize) {
+			struct BlockElement * newBlock = (struct BlockElement *) (pageVa + i);
+			LIST_INSERT_TAIL(&freeBlockLists[idx], newBlock);
+		}
+		if (isFromAllocator) {
+			free_block(va);
+		}
+		return block;
+	}
+	while (LIST_EMPTY(&freeBlockLists[idx]) && idx <= (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {
+		idx++;
+		if (oldBlockIdx == idx) {
+			return va;
+		}
+	}
+	if (idx > (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {		
+		return NULL;
+	}
+	if (isFromAllocator) {
+		free_block(va);
+	}
+	return get_block_from_free_blocks(idx);
 }
 
 uint32 log2Ceil(uint32 x) {
