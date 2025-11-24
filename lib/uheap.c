@@ -91,12 +91,24 @@ void uheap_init()
 {
 	if(__firstTimeFlag)
 	{
+		// initialize_dynamic_allocator(USER_HEAP_START, USER_HEAP_START + (2048 * 20));
 		initialize_dynamic_allocator(USER_HEAP_START, USER_HEAP_START + DYN_ALLOC_MAX_SIZE);
 		uheapPlaceStrategy = sys_get_uheap_strategy();
 		uheapPageAllocStart = dynAllocEnd + PAGE_SIZE;
 		uheapPageAllocBreak = uheapPageAllocStart;
 		__firstTimeFlag = 0;
 	}
+	init_uspinlock(&lock, "user heap lock", 1);
+}
+
+bool block_process_on_allocator_channel()
+{
+	sys_block_process((void *)&lock);
+	return 1;
+}
+
+void wakeup_all_on_allocator_channel() {
+	sys_wakeup_all();
 }
 
 //==============================================
