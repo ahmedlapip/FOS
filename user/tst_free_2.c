@@ -21,7 +21,7 @@ short* endVAs[numOfAllocs*allocCntPerSize+1] ;
 
 void _main(void)
 {
-	panic("update is required!!");
+	//panic("update is required!!");
 
 	/*********************** NOTE ****************************
 	 * WE COMPARE THE DIFF IN FREE FRAMES BY "AT LEAST" RULE
