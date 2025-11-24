@@ -147,16 +147,18 @@ void* sys_sbrk(int numOfPages)
 //=====================================
 void allocate_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 {
-	/*====================================*/
-	/*Remove this line before start coding*/
-//		inctst();
-//		return;
-	/*====================================*/
-
-	//TODO: [PROJECT'25.IM#2] USER HEAP - #2 allocate_user_mem
-	//Your code is here
-	//Comment the following line
-	panic("allocate_user_mem() is not implemented yet...!!");
+	#if USE_KHEAP
+		uint32 end_va = virtual_address+size;
+		uint32* ptr_table;
+		for(uint32 current_va = virtual_address;current_va < end_va;current_va+=PAGE_SIZE){
+			int ret = get_page_table(e->env_page_directory,current_va,&ptr_table);
+			if(ret==TABLE_NOT_EXIST){
+				ptr_table = create_page_table(e->env_page_directory,current_va);
+			}
+			uint32 current_perms = pt_get_page_permissions(e->env_page_directory,current_va);
+			pt_set_page_permissions(e->env_page_directory,current_va,current_perms|PERM_USER|PERM_WRITEABLE|PERM_UHPAGE,0);
+		}
+	#endif
 }
 
 //=====================================
@@ -164,16 +166,16 @@ void allocate_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 //=====================================
 void free_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 {
-	/*====================================*/
-	/*Remove this line before start coding*/
-//		inctst();
-//		return;
-	/*====================================*/
-
-	//TODO: [PROJECT'25.IM#2] USER HEAP - #4 free_user_mem
-	//Your code is here
-	//Comment the following line
-	panic("free_user_mem() is not implemented yet...!!");
+	#if USE_KHEAP
+		uint32 end_va = virtual_address+size;
+		uint32* ptr_table;
+		for(uint32 current_va = virtual_address;current_va < end_va;current_va+=PAGE_SIZE){
+			int ret = get_page_table(e->env_page_directory,current_va,&ptr_table);
+			pt_set_page_permissions(e->env_page_directory,current_va,0,PERM_UHPAGE);
+			env_page_ws_invalidate(e,current_va);
+			pf_remove_env_page(e,current_va);
+		}
+	#endif
 }
 
 //=====================================

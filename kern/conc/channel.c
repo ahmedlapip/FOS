@@ -29,18 +29,21 @@ void init_channel(struct Channel *chan, char *name)
 void sleep(struct Channel *chan, struct kspinlock* lk)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #1 CHANNEL - sleep
-	release_kspinlock(lk);
-
 	acquire_kspinlock(&ProcessQueues.qlock);
+	if (lk != NULL) {
+		release_kspinlock(lk);
+	}
 	
 	struct Env * current_process  = get_cpu_proc();
 	current_process->env_status = ENV_BLOCKED;
+	current_process->channel = chan;
 	enqueue(&chan->queue, current_process);
 	sched();
 
 	release_kspinlock(&ProcessQueues.qlock);
-
-	acquire_kspinlock(lk);
+	if (lk != NULL) {
+		acquire_kspinlock(lk);
+	}
 }
 
 //==================================================
@@ -56,8 +59,11 @@ void wakeup_one(struct Channel *chan)
 	acquire_kspinlock(&ProcessQueues.qlock);
 	
 	struct Env * process = dequeue(&chan->queue);
-	process->env_status = ENV_READY;
-	sched_insert_ready(process);
+	if (process) {
+		process->env_status = ENV_READY;
+		process->channel = NULL;
+		sched_insert_ready(process);
+	}
 
 	release_kspinlock(&ProcessQueues.qlock);
 }
@@ -78,6 +84,7 @@ void wakeup_all(struct Channel *chan)
 	while (queue_size(&chan->queue)) {
 		struct Env * process = dequeue(&chan->queue);
 		process->env_status = ENV_READY;
+		process->channel = NULL;
 		sched_insert_ready(process);
 	}
 

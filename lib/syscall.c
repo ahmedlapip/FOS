@@ -290,7 +290,18 @@ void sys_env_set_priority(int32 envID, int priority)
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 System Calls - Add suitable code here
 	//Your code is here
 	//Comment the following line
-	panic("sys_env_set_priority() is not implemented yet...!!");
+	syscall(SYS_env_set_priority,envID,priority,0,0,0);
+	return;
+	//panic("sys_env_set_priority() is not implemented yet...!!");
 }
 //=============================================
 
+void sys_block_process(struct uspinlock * lock) {
+	release_uspinlock(lock);
+	syscall(SYS_block_process, 0, 0, 0, 0, 0);
+	acquire_uspinlock(lock);
+}
+
+void sys_wakeup_all() {
+	syscall(SYS_wakeup_all, 0, 0, 0, 0, 0);
+}

@@ -5,6 +5,10 @@
 #endif
 
 #include <inc/syscall.h>
+#include <inc/types.h>
+// #include <kern/conc/channel.h>
+
+// struct Channel channel;
 
 uint32 syscall(uint32 num, uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a5);
 

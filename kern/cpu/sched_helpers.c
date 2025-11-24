@@ -150,7 +150,6 @@ void sched_insert_ready(struct Env* env)
 	if(!holding_kspinlock(&ProcessQueues.qlock))
 		panic("sched: q.lock is not held by this CPU while it's expected to be.");
 	/*********************************************************************/
-
 	assert(env != NULL);
 	{
 		//cprintf("\nInserting %d into ready queue 0\n", env->env_id);
@@ -227,7 +226,6 @@ void sched_insert_exit(struct Env* env)
 	if(!holding_kspinlock(&ProcessQueues.qlock))
 		panic("sched: q.lock is not held by this CPU while it's expected to be.");
 	/*********************************************************************/
-
 	assert(env != NULL);
 	{
 		if(isBufferingEnabled()) {cleanup_buffers(env);}
@@ -545,7 +543,6 @@ void sched_run_all()
 		ptr_env = dequeue(&ProcessQueues.env_new_queue);
 		sched_insert_ready(ptr_env);
 	}
-
 	release_kspinlock(&(ProcessQueues.qlock)); 	//CS on Qs
 	/*2015*///if scheduler not run yet, then invoke it!
 	if (mycpu()->scheduler_status == SCH_STOPPED)
@@ -692,13 +689,26 @@ void env_set_priority(int envID, int priority)
 {
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 env_set_priority
 	//Your code is here
-	//Comment the following line
-	panic("env_set_priority() is not implemented yet...!!");
+	struct Env *env;
+	envid2env(envID,&env,0);
+	if(env->env_status==ENV_READY){
+		acquire_kspinlock(&ProcessQueues.qlock);
+		sched_remove_ready(env);
+		env->priority=priority;
+		env->StarVclocks=0;
+		sched_insert_ready(env);
+		release_kspinlock(&ProcessQueues.qlock);
+	}
+	else {
+		env->priority=priority;
+	}
 }
+
 void sched_set_starv_thresh(uint32 starvThresh)
 {
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 sched_set_starv_thresh
 	//Your code is here
 	//Comment the following line
-	panic("sched_set_starv_thresh() is not implemented yet...!!");
+	starvThr=starvThresh;
+	//panic("sched_set_starv_thresh() is not implemented yet...!!");
 }
