@@ -19,7 +19,7 @@
 #define SCH_PRIRR 	3
 
 unsigned scheduler_method ;
-
+uint32 starvThr;
 ///Scheduler Queues
 //=================
 struct

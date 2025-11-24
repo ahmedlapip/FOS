@@ -11,20 +11,19 @@
 #include <kern/cpu/cpu.h>
 #include <kern/cpu/picirq.h>
 
-
-uint32 isSchedMethodRR(){return (scheduler_method == SCH_RR);}
-uint32 isSchedMethodMLFQ(){return (scheduler_method == SCH_MLFQ); }
-uint32 isSchedMethodBSD(){return(scheduler_method == SCH_BSD); }
-uint32 isSchedMethodPRIRR(){return(scheduler_method == SCH_PRIRR); }
+uint32 isSchedMethodRR() { return (scheduler_method == SCH_RR); }
+uint32 isSchedMethodMLFQ() { return (scheduler_method == SCH_MLFQ); }
+uint32 isSchedMethodBSD() { return (scheduler_method == SCH_BSD); }
+uint32 isSchedMethodPRIRR() { return (scheduler_method == SCH_PRIRR); }
 
 //===================================================================================//
 //============================ SCHEDULER FUNCTIONS ==================================//
 //===================================================================================//
-static struct Env* (*sched_next[])(void) = {
-[SCH_RR]    fos_scheduler_RR,
-[SCH_MLFQ]  fos_scheduler_MLFQ,
-[SCH_BSD]   fos_scheduler_BSD,
-[SCH_PRIRR]   fos_scheduler_PRIRR,
+static struct Env *(*sched_next[])(void) = {
+	[SCH_RR] fos_scheduler_RR,
+	[SCH_MLFQ] fos_scheduler_MLFQ,
+	[SCH_BSD] fos_scheduler_BSD,
+	[SCH_PRIRR] fos_scheduler_PRIRR,
 
 };
 
@@ -50,14 +49,13 @@ void sched_init()
 // [2] Main FOS Scheduler:
 //=========================
 
-void
-fos_scheduler(void)
+void fos_scheduler(void)
 {
-	//ensure that the scheduler is invoked while interrupt is disabled
+	// ensure that the scheduler is invoked while interrupt is disabled
 	if (read_eflags() & FL_IF)
 		panic("fos_scheduler: called while the interrupt is enabled!");
 
-	//cprintf("inside scheduler - timer cnt = %d\n", kclock_read_cnt0());
+	// cprintf("inside scheduler - timer cnt = %d\n", kclock_read_cnt0());
 	struct Env *p;
 	struct cpu *c = mycpu();
 	c->proc = 0;
@@ -65,11 +63,11 @@ fos_scheduler(void)
 	chk1();
 	c->scheduler_status = SCH_STARTED;
 
-	//This variable should be set to the next environment to be run (if any)
-	struct Env* next_env = NULL;
+	// This variable should be set to the next environment to be run (if any)
+	struct Env *next_env = NULL;
 
-	//2024: should be outer loop as long as there's any BLOCKED processes.
-	//Ref: xv6-x86 OS
+	// 2024: should be outer loop as long as there's any BLOCKED processes.
+	// Ref: xv6-x86 OS
 	int is_any_blocked = 0;
 	do
 	{
@@ -79,60 +77,60 @@ fos_scheduler(void)
 		sti();
 
 		// Check ready queue(s) looking for process to run.
-		//cprintf("\n[FOS_SCHEDULER] acquire: lock status before acquire = %d\n", qlock.locked);
-		acquire_kspinlock(&(ProcessQueues.qlock));  //lock: to protect ready & blocked Qs in multi-CPU
-		//cprintf("ACQUIRED\n");
+		// cprintf("\n[FOS_SCHEDULER] acquire: lock status before acquire = %d\n", qlock.locked);
+		acquire_kspinlock(&(ProcessQueues.qlock)); // lock: to protect ready & blocked Qs in multi-CPU
+		// cprintf("ACQUIRED\n");
 		do
 		{
-			//Get next env according to the current scheduler
-			next_env = sched_next[scheduler_method]() ;
+			// Get next env according to the current scheduler
+			next_env = sched_next[scheduler_method]();
 
-			if(next_env != NULL)
+			if (next_env != NULL)
 			{
-				//cprintf("\nScheduler select program '%s' [%d]... clock counter = %d\n", next_env->prog_name, next_env->env_id, kclock_read_cnt0());
-				// Switch to chosen process. It is the process's job to release qlock
-				// and then reacquire it before jumping back to us.
+				// cprintf("\nScheduler select program '%s' [%d]... clock counter = %d\n", next_env->prog_name, next_env->env_id, kclock_read_cnt0());
+				//  Switch to chosen process. It is the process's job to release qlock
+				//  and then reacquire it before jumping back to us.
 				set_cpu_proc(next_env);
 				switchuvm(next_env);
 
-				//Change its status to RUNNING
+				// Change its status to RUNNING
 				next_env->env_status = ENV_RUNNING;
 
-				//Context switch to it
+				// Context switch to it
 				context_switch(&(c->scheduler), next_env->context);
 
-				//ensure that the qlock is still held after returning from the process
-				if(!holding_kspinlock(&ProcessQueues.qlock))
+				// ensure that the qlock is still held after returning from the process
+				if (!holding_kspinlock(&ProcessQueues.qlock))
 				{
 					printcallstack(&ProcessQueues.qlock);
 					panic("fos_scheduler(): qlock is either not held or held by another CPU!");
 				}
 
-				//Stop the clock now till finding a next proc (if any).
-				//This is to avoid clock interrupt inside the scheduler after sti() of the outer loop
+				// Stop the clock now till finding a next proc (if any).
+				// This is to avoid clock interrupt inside the scheduler after sti() of the outer loop
 				kclock_stop();
-				//cprintf("\n[IEN = %d] clock is stopped! returned to scheduler after context_switch. curenv = %d\n", (read_eflags() & FL_IF) == 0? 0:1, c->proc == NULL? 0 : c->proc->env_id);
+				// cprintf("\n[IEN = %d] clock is stopped! returned to scheduler after context_switch. curenv = %d\n", (read_eflags() & FL_IF) == 0? 0:1, c->proc == NULL? 0 : c->proc->env_id);
 
 				// Process is done running for now. It should have changed its p->status before coming back.
-				//If no process on CPU, switch to the kernel
+				// If no process on CPU, switch to the kernel
 				assert(get_cpu_proc() == c->proc);
-				int status = c->proc->env_status ;
+				int status = c->proc->env_status;
 				assert(status != ENV_RUNNING);
 				if (status == ENV_READY)
 				{
-					//OK... will be placed to the correct ready Q in the next iteration
+					// OK... will be placed to the correct ready Q in the next iteration
 				}
 				else
 				{
 					//					cprintf("scheduler: process %d is BLOCKED/EXITED\n", c->proc->env_id);
 					switchkvm();
-					struct Env* __e__ = c->proc;
+					struct Env *__e__ = c->proc;
 					set_cpu_proc(NULL);
 				}
 			}
-		} while(next_env);
+		} while (next_env);
 
-		//2024 - check if there's any blocked process?
+		// 2024 - check if there's any blocked process?
 		is_any_blocked = 0;
 		for (int i = 0; i < NENV; ++i)
 		{
@@ -142,16 +140,15 @@ fos_scheduler(void)
 				break;
 			}
 		}
-		release_kspinlock(&ProcessQueues.qlock);  //release lock: to protect ready & blocked Qs in multi-CPU
-		//cprintf("\n[FOS_SCHEDULER] release: lock status after = %d\n", qlock.locked);
+		release_kspinlock(&ProcessQueues.qlock); // release lock: to protect ready & blocked Qs in multi-CPU
+		// cprintf("\n[FOS_SCHEDULER] release: lock status after = %d\n", qlock.locked);
 	} while (is_any_blocked > 0);
 
-	/*2015*///No more envs... curenv doesn't exist any more! return back to command prompt
+	/*2015*/ // No more envs... curenv doesn't exist any more! return back to command prompt
 	{
-		//cprintf("[sched] no envs - nothing more to do!\n");
+		// cprintf("[sched] no envs - nothing more to do!\n");
 		get_into_prompt();
 	}
-
 }
 
 //=============================
@@ -164,14 +161,14 @@ void sched_init_RR(uint8 quantum)
 #if USE_KHEAP
 	sched_delete_ready_queues();
 	ProcessQueues.env_ready_queues = kmalloc(sizeof(struct Env_Queue));
-	quantums = kmalloc(num_of_ready_queues * sizeof(uint8)) ;
+	quantums = kmalloc(num_of_ready_queues * sizeof(uint8));
 #endif
 	quantums[0] = quantum;
 	kclock_set_quantum(quantums[0]);
 	init_queue(&(ProcessQueues.env_ready_queues[0]));
 	//=========================================
-	//DON'T CHANGE THESE LINES=================
-	uint16 cnt0 = kclock_read_cnt0_latch() ; //read after write to ensure it's set to the desired value
+	// DON'T CHANGE THESE LINES=================
+	uint16 cnt0 = kclock_read_cnt0_latch(); // read after write to ensure it's set to the desired value
 	cprintf("*	RR scheduler with initial clock = %d\n", cnt0);
 	mycpu()->scheduler_status = SCH_STOPPED;
 	scheduler_method = SCH_RR;
@@ -186,16 +183,14 @@ void sched_init_MLFQ(uint8 numOfLevels, uint8 *quantumOfEachLevel)
 {
 	panic("Not implemented yet");
 
-
 	//=========================================
-	//DON'T CHANGE THESE LINES=================
-	uint16 cnt0 = kclock_read_cnt0_latch() ; //read after write to ensure it's set to the desired value
+	// DON'T CHANGE THESE LINES=================
+	uint16 cnt0 = kclock_read_cnt0_latch(); // read after write to ensure it's set to the desired value
 	cprintf("*	MLFQ scheduler with initial clock = %d\n", cnt0);
 	mycpu()->scheduler_status = SCH_STOPPED;
 	scheduler_method = SCH_MLFQ;
 	//=========================================
 	//=========================================
-
 }
 
 //===============================
@@ -205,10 +200,9 @@ void sched_init_BSD(uint8 numOfLevels, uint8 quantum)
 {
 	panic("Not implemented yet");
 
-
 	//=========================================
-	//DON'T CHANGE THESE LINES=================
-	uint16 cnt0 = kclock_read_cnt0_latch() ; //read after write to ensure it's set to the desired value
+	// DON'T CHANGE THESE LINES=================
+	uint16 cnt0 = kclock_read_cnt0_latch(); // read after write to ensure it's set to the desired value
 	cprintf("*	BSD scheduler with initial clock = %d\n", cnt0);
 	mycpu()->scheduler_status = SCH_STOPPED;
 	scheduler_method = SCH_BSD;
@@ -222,17 +216,32 @@ void sched_init_BSD(uint8 numOfLevels, uint8 quantum)
 void sched_init_PRIRR(uint8 numOfPriorities, uint8 quantum, uint32 starvThresh)
 {
 	{
-		//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #2 sched_init_PRIRR
-		//Your code is here
-		//Comment the following line
-		panic("sched_init_PRIRR() is not implemented yet...!!");
+// TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #2 sched_init_PRIRR
+// Your code is here
+// Comment the following line
+		num_of_ready_queues = numOfPriorities;
 
+		#if USE_KHEAP
+		sched_delete_ready_queues();
+		quantums = kmalloc(num_of_ready_queues * sizeof(uint8));
+		ProcessQueues.env_ready_queues = kmalloc(sizeof(struct Env_Queue) * num_of_ready_queues);
+		#endif
 
+		
+		for (int i = 0; i < num_of_ready_queues; i++)
+		{
+			init_queue(&(ProcessQueues.env_ready_queues[i]));
+		}
+		
+		quantums[0] = quantum;
+		kclock_set_quantum(quantums[0]);
 
+		sched_set_starv_thresh(starvThresh);
+		// panic("sched_init_PRIRR() is not implemented yet...!!");
 	}
 	//=========================================
-	//DON'T CHANGE THESE LINES=================
-	uint16 cnt0 = kclock_read_cnt0_latch() ; //read after write to ensure it's set to the desired value
+	// DON'T CHANGE THESE LINES=================
+	uint16 cnt0 = kclock_read_cnt0_latch(); // read after write to ensure it's set to the desired value
 	cprintf("*	PRIORITY RR scheduler with initial clock = %d\n", cnt0);
 	mycpu()->scheduler_status = SCH_STOPPED;
 	scheduler_method = SCH_PRIRR;
@@ -243,7 +252,7 @@ void sched_init_PRIRR(uint8 numOfPriorities, uint8 quantum, uint32 starvThresh)
 //=========================
 // [7] RR Scheduler:
 //=========================
-struct Env* fos_scheduler_RR()
+struct Env *fos_scheduler_RR()
 {
 	// Implement simple round-robin scheduling.
 	// Pick next environment from the ready queue,
@@ -251,26 +260,27 @@ struct Env* fos_scheduler_RR()
 	// It's OK to choose the previously running env if no other env
 	// is runnable.
 	/*To protect process Qs (or info of current process) in multi-CPU************************/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
+	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("fos_scheduler_RR: q.lock is not held by this CPU while it's expected to be.");
 	/****************************************************************************************/
 	struct Env *next_env = NULL;
 	struct Env *cur_env = get_cpu_proc();
-	//If the curenv is still exist, then insert it again in the ready queue
+	// If the curenv is still exist, then insert it again in the ready queue
 	if (cur_env != NULL)
 	{
-		//cprintf("RR: [%d] with status %d will be added to ready Q", cur_env->env_id, cur_env->env_status);
+		// cprintf("RR: [%d] with status %d will be added to ready Q", cur_env->env_id, cur_env->env_status);
 		enqueue(&(ProcessQueues.env_ready_queues[0]), cur_env);
 	}
 
-	//Pick the next environment from the ready queue
+
+	// Pick the next environment from the ready queue
 	next_env = dequeue(&(ProcessQueues.env_ready_queues[0]));
 
-	//Reset the quantum
-	//2017: Reset the value of CNT0 for the next clock interval
+	// Reset the quantum
+	// 2017: Reset the value of CNT0 for the next clock interval
 	kclock_set_quantum(quantums[0]);
-	//uint16 cnt0 = kclock_read_cnt0_latch() ;
-	//cprintf("CLOCK INTERRUPT AFTER RESET: Counter0 Value = %d\n", cnt0 );
+	// uint16 cnt0 = kclock_read_cnt0_latch() ;
+	// cprintf("CLOCK INTERRUPT AFTER RESET: Counter0 Value = %d\n", cnt0 );
 
 	return next_env;
 }
@@ -278,12 +288,12 @@ struct Env* fos_scheduler_RR()
 //=========================
 // [8] MLFQ Scheduler:
 //=========================
-struct Env* fos_scheduler_MLFQ()
+struct Env *fos_scheduler_MLFQ()
 {
-	//Apply the MLFQ with the specified levels to pick up the next environment
-	//Note: the "curenv" (if exist) should be placed in its correct queue
+	// Apply the MLFQ with the specified levels to pick up the next environment
+	// Note: the "curenv" (if exist) should be placed in its correct queue
 	/*To protect process Qs (or info of current process) in multi-CPU************************/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
+	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("fos_scheduler_MLFQ: q.lock is not held by this CPU while it's expected to be.");
 	/****************************************************************************************/
 	panic("Not implemented yet");
@@ -292,10 +302,10 @@ struct Env* fos_scheduler_MLFQ()
 //=========================
 // [9] BSD Scheduler:
 //=========================
-struct Env* fos_scheduler_BSD()
+struct Env *fos_scheduler_BSD()
 {
 	/*To protect process Qs (or info of current process) in multi-CPU************************/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
+	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("fos_scheduler_BSD: q.lock is not held by this CPU while it's expected to be.");
 	/****************************************************************************************/
 	panic("Not implemented yet");
@@ -304,55 +314,90 @@ struct Env* fos_scheduler_BSD()
 //=============================
 // [10] PRIORITY RR Scheduler:
 //=============================
-struct Env* fos_scheduler_PRIRR()
+struct Env *fos_scheduler_PRIRR()
 {
 	/*To protect process Qs (or info of current process) in multi-CPU************************/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
+	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("fos_scheduler_PRIRR: q.lock is not held by this CPU while it's expected to be.");
 	/****************************************************************************************/
-	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #3 fos_scheduler_PRIRR
-	//Your code is here
-	//Comment the following line
-	panic("fos_scheduler_PRIRR() is not implemented yet...!!");
+	// TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #3 fos_scheduler_PRIRR
+	// Your code is here
+	// Comment the following line
+	struct Env *current_process = get_cpu_proc();
+	if (current_process != NULL)
+	{
+		sched_insert_ready(current_process);
+	}
+	struct Env *proc = NULL;
+	proc = NULL;
+	for (int i = 0; i < num_of_ready_queues; i++)
+	{
+		
+		if (ProcessQueues.env_ready_queues[i].size > 0)
+		{
+			proc = dequeue(&ProcessQueues.env_ready_queues[i]);
+			proc->StarVclocks = 0;
+			break;
+		}
+	}
+	kclock_set_quantum(quantums[0]);
+	return proc;
+	// panic("fos_scheduler_PRIRR() is not implemented yet...!!");
 }
 
 //========================================
 // [11] Clock Interrupt Handler
 //	  (Automatically Called Every Quantum)
 //========================================
-void clock_interrupt_handler(struct Trapframe* tf)
+void clock_interrupt_handler(struct Trapframe *tf)
 {
 	if (isSchedMethodPRIRR())
 	{
-		//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #4 clock_interrupt_handler
-		//Your code is here
-		//Comment the following line
-		panic("clock_interrupt_handler() is not implemented yet...!!");
+		// TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #4 clock_interrupt_handler
+		// Your code is here
+		// Comment the following line
+		// panic("clock_interrupt_handler() is not implemented yet...!!");
+		for (int i = 1; i < num_of_ready_queues; i++)
+		{
+			struct Env *process;
+			acquire_kspinlock(&ProcessQueues.qlock);
+			int size = ProcessQueues.env_ready_queues[i].size;
+			for(int j = 0;j<size;j++){
 
-
-
+				process = dequeue(&ProcessQueues.env_ready_queues[i]);
+				if (process->StarVclocks > starvThr)
+				{
+					process->priority--;
+					process->StarVclocks = 0;
+				}else{
+					process->StarVclocks++;
+				}
+				enqueue(&ProcessQueues.env_ready_queues[process->priority],process);
+			}
+			release_kspinlock(&ProcessQueues.qlock);
+		}
 	}
 
 	/********DON'T CHANGE THESE LINES***********/
-	ticks++ ;
-	struct Env* p = get_cpu_proc();
+	ticks++;
+	struct Env *p = get_cpu_proc();
 	if (p == NULL)
 	{
-//		cprintf("\n??????????????????? p == NULL ?????????????????????\n");
-//		cprintf("IRQ0 mask = %d\n", irq_get_mask(0));
-//		cprintf("caller IEN = %d, EIP = %x\n", tf->tf_eflags & FL_IF, tf->tf_eip);
-//		cprintf("scheduler status = %d\n", mycpu()->scheduler_status) ;
-		//panic("clock_interrupt_handler: no running process at the cpu! unexpected clock interrupt in the kernel!");
+		//		cprintf("\n??????????????????? p == NULL ?????????????????????\n");
+		//		cprintf("IRQ0 mask = %d\n", irq_get_mask(0));
+		//		cprintf("caller IEN = %d, EIP = %x\n", tf->tf_eflags & FL_IF, tf->tf_eip);
+		//		cprintf("scheduler status = %d\n", mycpu()->scheduler_status) ;
+		// panic("clock_interrupt_handler: no running process at the cpu! unexpected clock interrupt in the kernel!");
 	}
 	else
 	{
-		p->nClocks++ ;
-		if(isPageReplacmentAlgorithmLRU(PG_REP_LRU_TIME_APPROX))
+		p->nClocks++;
+		if (isPageReplacmentAlgorithmLRU(PG_REP_LRU_TIME_APPROX))
 		{
 			update_WS_time_stamps();
 		}
-		//cprintf("\n***************\nClock Handler\n***************\n") ;
-		//fos_scheduler();
+		// cprintf("\n***************\nClock Handler\n***************\n") ;
+		// fos_scheduler();
 		yield();
 	}
 	/*****************************************/
@@ -367,6 +412,15 @@ void update_WS_time_stamps()
 	//TODO: [PROJECT'25.IM#6] FAULT HANDLER II - #1 update_WS_time_stamps
 	//Your code is here
 	//Comment the following line
-	panic("update_WS_time_stamps is not implemented yet...!!");
-
+	//panic("update_WS_time_stamps is not implemented yet...!!");
+	struct Env* cur = get_cpu_proc();
+	struct WorkingSetElement *Element = NULL;
+	//cprintf("********** Updating time stamps for env %s **********\n", cur->prog_name);
+	LIST_FOREACH(Element, &cur->page_WS_list){
+		uint32 IsUsed = ( (pt_get_page_permissions(cur->env_page_directory, Element->virtual_address)&PERM_USED) == PERM_USED );
+		IsUsed<<=31;
+		Element->time_stamp = IsUsed|(Element->time_stamp>>1);
+		pt_set_page_permissions(cur->env_page_directory, Element->virtual_address, 0, PERM_USED);
+		//cprintf("VA: %x, time_stamp: %x\n", Element->virtual_address, Element->time_stamp);
+	}
 }
