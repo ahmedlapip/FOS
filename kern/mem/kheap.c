@@ -31,7 +31,6 @@ void kheap_init()
 	//==================================================================================
 	init_channel(&allocator_channel, "allocator channel");
 	init_kspinlock(&kheap_sl, "kheap lock");
-	init_kspinlock(&kheap_sl, "Kheap Spinlock");
 }
 
 //==============================================
@@ -80,10 +79,9 @@ void* kmalloc(unsigned int size)
 	acquire_kspinlock(&kheap_sl);
 	
 	if(size == 0){
+		release_kspinlock(&kheap_sl);
 		return NULL;
 	}
-
-	acquire_kspinlock(&kheap_sl);
 	//block allocator
 	if(size <= DYN_ALLOC_MAX_BLOCK_SIZE){
 		void * va = alloc_block(size);
