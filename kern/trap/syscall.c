@@ -440,7 +440,15 @@ static int sys_destroy_env(int32 envid)
 
 	return 0;
 }
-
+void sys_env_set_priority(int32 envID, int priority)
+{
+	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 System Calls - Add suitable code here
+	//Your code is here
+	//Comment the following line
+	env_set_priority(envID, priority);
+	return;
+	//panic("sys_env_set_priority() is not implemented yet...!!");
+}
 //Just place the current env into the EXIT queue & schedule the next one
 static void sys_exit_env()
 {
@@ -728,6 +736,10 @@ uint32 syscall(uint32 syscallno, uint32 a1, uint32 a2, uint32 a3, uint32 a4, uin
 		sys_wakeup_all();
 		return 0;
 
+	case SYS_env_set_priority:
+		sys_env_set_priority((int32)a1, (int)a2);
+		return 0;
+		break;
 	case NSYSCALLS:
 		return 	-E_INVAL;
 		break;

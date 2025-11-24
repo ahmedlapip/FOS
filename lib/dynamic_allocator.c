@@ -159,7 +159,6 @@ void free_block(void *va)
 			}
 			currentBlock = nextBlock;
 		}
-
 		return_page((void *) pageVa);
 		page->block_size = 0;
 		page->num_of_free_blocks = 0;
