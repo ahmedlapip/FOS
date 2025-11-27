@@ -143,7 +143,7 @@ void* malloc(uint32 size)
 {
 	#if USE_KHEAP
 		uheap_init();
-		if (size == 0) return NULL ;
+		if (size == 0) return NULL;
 		if(size<=DYN_ALLOC_MAX_BLOCK_SIZE){
 			return alloc_block(size);
 		}

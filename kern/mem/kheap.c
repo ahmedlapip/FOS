@@ -31,7 +31,6 @@ void kheap_init()
 	//==================================================================================
 	init_channel(&allocator_channel, "allocator channel");
 	init_kspinlock(&kheap_sl, "kheap lock");
-	init_kspinlock(&kheap_sl, "Kheap Spinlock");
 }
 
 //==============================================
@@ -76,12 +75,13 @@ void* kmalloc(unsigned int size)
 	//Your code is here
 	//Comment the following line
 	//kpanic_into_prompt("kmalloc() is not implemented yet...!!");
+	#if USE_KHEAP
+	acquire_kspinlock(&kheap_sl);
 	
 	if(size == 0){
+		release_kspinlock(&kheap_sl);
 		return NULL;
 	}
-
-	acquire_kspinlock(&kheap_sl);
 	//block allocator
 	if(size <= DYN_ALLOC_MAX_BLOCK_SIZE){
 		void * va = alloc_block(size);
@@ -218,6 +218,7 @@ void* kmalloc(unsigned int size)
 	}
 	release_kspinlock(&kheap_sl);
 	return (void*)start_page;
+	#endif
 	//TODO: [PROJECT'25.BONUS#3] FAST PAGE ALLOCATOR
 }
 //=================================
@@ -275,6 +276,7 @@ unsigned int kheap_virtual_address(unsigned int physical_address)
 	//Your code is here
 	//Comment the following line
 	//panic("kheap_virtual_address() is not implemented yet...!!");
+	#if USE_KHEAP
 	struct FrameInfo* ptr_fi = to_frame_info(physical_address);
 	if(ptr_fi->references == 0)
 	{
@@ -284,6 +286,7 @@ unsigned int kheap_virtual_address(unsigned int physical_address)
 	unsigned int va = page_num | (physical_address & ~PAGE_MASK);
 	unsigned int pa = kheap_physical_address(va);
 	return (pa==0?0:va);
+	#endif
 	/*EFFICIENT IMPLEMENTATION ~O(1) IS REQUIRED */
 }
 
@@ -327,8 +330,32 @@ extern __inline__ uint32 get_block_size(void *va);
 
 void *krealloc(void *virtual_address, uint32 new_size)
 {
-	//TODO: [PROJECT'25.BONUS#2] KERNEL REALLOC - krealloc
-	//Your code is here
-	//Comment the following line
-	panic("krealloc() is not implemented yet...!!");
+	#if USE_KHEAP
+		if(virtual_address==0)
+			panic("VIRTUAL ADDRESS NOT FOUND");
+		if(new_size == 0)
+			return NULL;
+		uint32 start_va = ROUNDDOWN(virtual_address,PAGE_SIZE);
+		uint32 old_size;
+		if(virtual_address<dynAllocEnd&&virtual_address>=dynAllocStart)
+			old_size = get_block_size(virtual_address);	
+		else
+			old_size = to_frame_info(start_va)->page_size;
+		
+		kfree(start_va);
+		void* new_va = kmalloc(new_size);
+		if(new_va==NULL){
+			if(old_size<=DYN_ALLOC_MAX_BLOCK_SIZE){
+				//TODO return it to the original place
+				
+				return NULL;
+			}
+			uint32 end_va = start_va+old_size;
+			for(uint32 current_va = start_va;current_va<end_va;current_va+=PAGE_SIZE){
+				return_page(current_va);
+			}
+			return NULL;
+		}
+		return new_va;
+	#endif
 }
