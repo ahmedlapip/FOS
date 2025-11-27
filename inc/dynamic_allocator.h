@@ -33,6 +33,7 @@ struct PageInfoElement pageBlockInfoArr[DYN_ALLOC_MAX_SIZE/PAGE_SIZE];
 //[3] Limits (to be set in initialize_dynamic_allocator())
 uint32 dynAllocStart;
 uint32 dynAllocEnd;
+bool has_blocked_processes;
 
 /*FUNCTIONS*/
 //=============================================================================

@@ -30,7 +30,7 @@ void sleep(struct Channel *chan, struct kspinlock* lk)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #1 CHANNEL - sleep
 	acquire_kspinlock(&ProcessQueues.qlock);
-	if (lk != NULL) {
+	if (lk) {
 		release_kspinlock(lk);
 	}
 	
@@ -41,7 +41,7 @@ void sleep(struct Channel *chan, struct kspinlock* lk)
 	sched();
 
 	release_kspinlock(&ProcessQueues.qlock);
-	if (lk != NULL) {
+	if (lk) {
 		acquire_kspinlock(lk);
 	}
 }

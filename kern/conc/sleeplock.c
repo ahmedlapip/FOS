@@ -38,7 +38,12 @@ void acquire_sleeplock(struct sleeplock *lk)
 		sleep(&lk->chan, &lk->lk);
 	}
 	lk->locked = 1;
-	lk->pid = get_cpu_proc()->env_id;
+	struct Env * current_process = get_cpu_proc();
+	if (!current_process) {
+		release_kspinlock(&lk->lk);
+		panic("No running process.");
+	}
+	lk->pid = current_process->env_id;
 
 	release_kspinlock(&lk->lk);
 }
