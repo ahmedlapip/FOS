@@ -234,13 +234,11 @@ void kfree(void* virtual_address) {
 		release_kspinlock(&kheap_sl);
 		panic("VIRTUAL ADDRESS NOT FOUND");
 	}
-	
-	uint32 va_size = current_frame_info->page_size;
-	
 	if(virtual_address_start >= dynAllocStart && virtual_address_start < dynAllocEnd){
 		free_block(virtual_address);
 	}	
 	else if(virtual_address_start >= kheapPageAllocStart && virtual_address_start < kheapPageAllocBreak){
+		uint32 va_size = current_frame_info->page_size;
 		virtual_address_start = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
 		uint32 virtual_address_end = ROUNDUP(virtual_address_start + va_size, PAGE_SIZE);
 		for (uint32 current_va = virtual_address_start; current_va < virtual_address_end; current_va+=PAGE_SIZE) {
@@ -266,6 +264,7 @@ void kfree(void* virtual_address) {
 	release_kspinlock(&kheap_sl);
 	#endif
 }
+
 
 //=================================
 // [3] FIND VA OF GIVEN PA:

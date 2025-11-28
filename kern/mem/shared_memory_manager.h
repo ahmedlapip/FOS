@@ -12,6 +12,7 @@
 #include <inc/environment_definitions.h>
 #include "../conc/kspinlock.h"
 #include <kern/conc/sleeplock.h>
+#include <kern/conc/ksemaphore.h>
 
 struct Share
 {
@@ -38,6 +39,7 @@ struct Share
 
 //List of all shared objects
 LIST_HEAD(Share_List, Share);		// Declares 'struct Share_List'
+struct ksemaphore sm_semaphore; 
 
 
 #if USE_KHEAP == 0
@@ -48,8 +50,9 @@ LIST_HEAD(Share_List, Share);		// Declares 'struct Share_List'
 	struct
 	{
 		struct Share_List shares_list ;	//List of all share variables created by any process
-		struct kspinlock shareslock;		//Use it to protect the shares_list in the kernel
-		//struct sleeplock sharessleeplock;	//Use it to protect the shares_list in the kernel
+		// struct kspinlock shareslock;		//Use it to protect the shares_list in the kernel
+		// struct sleeplock sharessleeplock;	//Use it to protect the shares_list in the kernel
+		struct ksemaphore shares_semaphore;
 	}AllShares;
 	void sharing_init();
 #endif
