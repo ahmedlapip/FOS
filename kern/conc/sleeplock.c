@@ -27,6 +27,7 @@ void init_sleeplock(struct sleeplock *lk, char *name)
 void acquire_sleeplock(struct sleeplock *lk)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #4 SLEEP LOCK - acquire_sleeplock
+	#if USE_KHEAP
 
 	if (holding_sleeplock(lk)) {
 		panic("acquire_sleeplock: lock \"%s\" is already held by the same CPU.", lk->name);
@@ -37,21 +38,24 @@ void acquire_sleeplock(struct sleeplock *lk)
 	while (lk->locked) {
 		sleep(&lk->chan, &lk->lk);
 	}
-	lk->locked = 1;
 	struct Env * current_process = get_cpu_proc();
 	if (!current_process) {
 		release_kspinlock(&lk->lk);
-		panic("No running process.");
+		panic("No running process to block");
 	}
+	lk->locked = 1;
 	lk->pid = current_process->env_id;
 
 	release_kspinlock(&lk->lk);
+
+	#endif
 }
 
 void release_sleeplock(struct sleeplock *lk)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #5 SLEEP LOCK - release_sleeplock
-
+	#if USE_KHEAP
+	
 	if (!holding_sleeplock(lk)) {
 		panic("release_sleeplock: lock \"%s\" is either not held or held by another CPU.", lk->name);
 	}
@@ -62,6 +66,8 @@ void release_sleeplock(struct sleeplock *lk)
 	lk->pid = 0;
 	
 	release_kspinlock(&lk->lk);
+
+	#endif
 }
 
 int holding_sleeplock(struct sleeplock *lk)

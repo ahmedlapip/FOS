@@ -23,6 +23,7 @@ void init_ksemaphore(struct ksemaphore *ksem, int value, char *name)
 void wait_ksemaphore(struct ksemaphore *ksem)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #6 SEMAPHORE - wait_ksemaphore
+	#if USE_KHEAP
 	acquire_kspinlock(&ksem->lk);
 
 	ksem->count--;
@@ -31,11 +32,13 @@ void wait_ksemaphore(struct ksemaphore *ksem)
 	}
 
 	release_kspinlock(&ksem->lk);
+	#endif
 }
 
 void signal_ksemaphore(struct ksemaphore *ksem)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #7 SEMAPHORE - signal_ksemaphore
+	#if USE_KHEAP
 	acquire_kspinlock(&ksem->lk);
 
 	ksem->count++;
@@ -44,6 +47,7 @@ void signal_ksemaphore(struct ksemaphore *ksem)
 	}
 
 	release_kspinlock(&ksem->lk);
+	#endif
 }
 
 
