@@ -104,7 +104,7 @@ void *alloc_block(uint32 size)
 		return block;
 	}
 	while (LIST_EMPTY(&freeBlockLists[idx]) && idx <= (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) idx++;
-	if (idx > (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {
+	if (idx > (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {		
 		panic("alloc_block(): No free blocks available");
 	}
 	return get_block_from_free_blocks(idx);
