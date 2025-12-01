@@ -32,8 +32,6 @@ struct Share
 	uint8 isWritable;
 	//to store frames to be shared
 	struct FrameInfo** framesStorage;
-	//start virtual address
-	uint32 virtual_address;
 	// list link pointers
 	LIST_ENTRY(Share) prev_next_info;
 
@@ -52,8 +50,6 @@ struct ksemaphore sm_semaphore;
 	struct
 	{
 		struct Share_List shares_list ;	//List of all share variables created by any process
-		// struct kspinlock shareslock;		//Use it to protect the shares_list in the kernel
-		// struct sleeplock sharessleeplock;	//Use it to protect the shares_list in the kernel
 		struct ksemaphore shares_semaphore;
 	}AllShares;
 	void sharing_init();

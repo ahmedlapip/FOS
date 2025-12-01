@@ -25,8 +25,6 @@ void sharing_init()
 {
 #if USE_KHEAP
 	LIST_INIT(&AllShares.shares_list) ;
-	// init_kspinlock(&AllShares.shareslock, "shares lock");
-	// init_sleeplock(&AllShares.sharessleeplock, "shares sleep lock");
 	init_ksemaphore(&sm_semaphore, 1, "critical section semaphore");
 	init_ksemaphore(&AllShares.shares_semaphore, 1, "shares semaphore");
 #else
@@ -44,15 +42,6 @@ void sharing_init()
 struct Share* find_share(int32 ownerID, char* name) {
 #if USE_KHEAP
 	struct Share * ret = NULL;
-	
-	// bool wasHeld = holding_sleeplock(&(AllShares.sharessleeplock));
-	// bool wasHeld = holding_kspinlock(&(AllShares.shareslock));
-	// if (!wasHeld)
-	// {
-		// acquire_sleeplock(&(AllShares.sharessleeplock));
-		// acquire_kspinlock(&(AllShares.shareslock));
-	// }
-	//{
 	wait_ksemaphore(&AllShares.shares_semaphore);
 		struct Share * shr ;
 		LIST_FOREACH(shr, &(AllShares.shares_list))
@@ -66,12 +55,6 @@ struct Share* find_share(int32 ownerID, char* name) {
 			}
 		}
 	signal_ksemaphore(&AllShares.shares_semaphore); 
-	//}
-	// if (!wasHeld)
-	// {
-	// 	release_sleeplock(&(AllShares.sharessleeplock));
-	// 	// release_kspinlock(&(AllShares.shareslock));
-	// }
 	return ret;
 #else
 	panic("not handled when KERN HEAP is disabled");
@@ -81,12 +64,11 @@ struct Share* find_share(int32 ownerID, char* name) {
 //==============================
 // [3] Get Size of Share Object:
 //==============================
+// This function should return the size of the given shared object
+// RETURN:
+//	a) If found, return size of shared object
+//	b) Else, return E_SHARED_MEM_NOT_EXISTS
 int size_of_shared_object(int32 ownerID, char* shareName) {
-	// This function should return the size of the given shared object
-	// RETURN:
-	//	a) If found, return size of shared object
-	//	b) Else, return E_SHARED_MEM_NOT_EXISTS
-	//
 	struct Share* ptr_share = find_share(ownerID, shareName);
 	if (ptr_share == NULL)
 		return E_SHARED_MEM_NOT_EXISTS;
@@ -126,7 +108,6 @@ struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isW
 		new_share->references = 1;
 		new_share->ID = (((uint32)new_share) << 1) >> 1;
 		new_share->isWritable = isWritable;
-		new_share->virtual_address = (uint32)virtual_address;
 		strcpy(new_share->name, shareName);
 		return new_share;
 	#endif
@@ -153,11 +134,9 @@ int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWr
 		if(shared_object == NULL){
 			return E_NO_SHARE;
 		}
-		// acquire_sleeplock(&AllShares.sharessleeplock);
 		wait_ksemaphore(&AllShares.shares_semaphore);
 			LIST_INSERT_HEAD(&AllShares.shares_list, shared_object);
 		signal_ksemaphore(&AllShares.shares_semaphore);
-		// release_sleeplock(&AllShares.sharessleeplock);
 
 		uint32 start_va = (uint32)virtual_address;
 		uint32 end_va = ROUNDUP(start_va + size, PAGE_SIZE);

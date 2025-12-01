@@ -304,6 +304,7 @@ void sfree(void* virtual_address) {
 	if(ret == E_SHARED_MEM_NOT_EXISTS){
 		panic("SHARE OBJECT DOESN'T EXIST @sfree");
 	}
+	va_to_share_id[((uint32)virtual_address - USER_HEAP_START) / PAGE_SIZE] = E_NOT_ASSIGNED;
 	//	1) you should find the ID of the shared variable at the given address
 	//	2) you need to call sys_freeSharedObject()
 }
