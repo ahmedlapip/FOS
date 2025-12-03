@@ -208,6 +208,7 @@ void free_share(struct Share* ptrShare) {
 	if(!ptrShare){
 		panic("TRYING TO FREE A NON EXISTING SHARED OBJECT in free_share");
 	}
+	cprintf("free_share");
 	wait_ksemaphore(&AllShares.shares_semaphore);
 		LIST_REMOVE(&AllShares.shares_list, ptrShare);
 	signal_ksemaphore(&AllShares.shares_semaphore);
@@ -246,20 +247,20 @@ int delete_shared_object(int32 sharedObjectID, void *startVA) {
 		wait_ksemaphore(&sm_semaphore);
 			unmap_frame(myenv->env_page_directory, current_va);
 			current_pt = ROUNDDOWN(current_va, pt_size);
-			if(current_pt != prev_pt){
-				bool pt_empty = 1;
-				uint32* ptr_page_table = NULL;
-				get_page_table(myenv->env_page_directory, current_va - PAGE_SIZE, &ptr_page_table);
-				for(uint32 i = 0; i < PTSIZE; i += PAGE_SIZE){
-					if(ptr_page_table[PTX(i)] & PERM_PRESENT){
-						pt_empty = 0;
-						break;
-					}
-				}
-				if(pt_empty){
-					del_page_table(myenv->env_page_directory, current_va);
-				}
-			}
+			// if(current_pt != prev_pt){
+			// 	bool pt_empty = 1;
+			// 	uint32* ptr_page_table = NULL;
+			// 	get_page_table(myenv->env_page_directory, current_va - PAGE_SIZE, &ptr_page_table);
+			// 	for(uint32 i = 0; i < PTSIZE; i += PAGE_SIZE){
+			// 		if(ptr_page_table[PTX(i)] & PERM_PRESENT){
+			// 			pt_empty = 0;
+			// 			break;
+			// 		}
+			// 	}
+			// 	if(pt_empty){
+			// 		del_page_table(myenv->env_page_directory, current_va);
+			// 	}
+			// }
 		signal_ksemaphore(&sm_semaphore);
 	}
 	wait_ksemaphore(&sm_semaphore);

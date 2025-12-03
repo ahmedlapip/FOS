@@ -229,11 +229,13 @@ void* sget(int32 ownerEnvID, char *sharedVarName) {
 		uheap_init();
 		//==============================================================
 		int shared_obj_size = sys_size_of_shared_object(ownerEnvID, sharedVarName);
-		if(shared_obj_size == E_SHARED_MEM_NOT_EXISTS)
+		if(shared_obj_size == E_SHARED_MEM_NOT_EXISTS){
 			return NULL;
+		}
 		void *start_va = get_custom_fit(uheapPageAllocStart, uheapPageAllocBreak, shared_obj_size);
-		if(start_va == NULL)
+		if(start_va == NULL){
 			return NULL;
+		}
 		int ret = sys_get_shared_object(ownerEnvID, sharedVarName, start_va);
 		if(ret == E_SHARED_MEM_NOT_EXISTS){
 			if((uint32)start_va == uheapPageAllocBreak - shared_obj_size){
