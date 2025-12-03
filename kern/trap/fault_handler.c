@@ -330,13 +330,7 @@ int get_optimal_num_faults(struct WS_List *initWorkingSet, int maxWSSize, struct
 void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 {
 #if USE_KHEAP
-	struct WorkingSetElement *victimWSElement = NULL;
-	uint32 wsSize = LIST_SIZE(&(faulted_env->page_WS_list));
 	fault_va = ROUNDDOWN(fault_va, PAGE_SIZE);
-#else
-	int iWS =faulted_env->page_last_WS_index;
-	uint32 wsSize = env_page_ws_get_size(faulted_env);
-#endif
 	if (isPageReplacmentAlgorithmOPTIMAL())
 	{
 		
@@ -398,115 +392,16 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		}
 		LIST_INSERT_TAIL(&faulted_env->OptimalWS, NewWSelment);
 	}
-	else if(wsSize < (faulted_env->page_WS_max_size))
-	{
-		//TODO: [PROJECT'25.GM#3] FAULT HANDLER I - #3 placement
-		//Your code is here  
-		//Comment the following line
-
-		// allocate a new page with Write , Present and owner perms
-		int ret = alloc_page(faulted_env->env_page_directory, fault_va,PERM_USER|PERM_WRITEABLE, 0);
-		if(ret == E_NO_MEM)
+	else{
+		struct WorkingSetElement *victimWSElement = NULL;
+		uint32 wsSize = LIST_SIZE(&(faulted_env->page_WS_list));
+		if(wsSize < (faulted_env->page_WS_max_size))
 		{
-			panic("NOT ENOUGH MEMORY to allocate a new page for the page fault!");
-		}
-
-		// Search in disk and Validate
-		ret =  pf_read_env_page(faulted_env, (void*)fault_va);
-		if(ret == E_PAGE_NOT_EXIST_IN_PF)
-		{
-			if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))		
-			{
-				env_exit();
-			}
-		}
-
-		struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
-		// while working set is not reached full anytime will just insert in last 
-		if(LIST_SIZE(&(faulted_env->page_WS_list))+1==faulted_env->page_WS_max_size &&faulted_env->page_last_WS_element == 0)
-		{
-			LIST_INSERT_TAIL(&(faulted_env->page_WS_list), nwse);
-			faulted_env->page_last_WS_element = LIST_FIRST(&faulted_env->page_WS_list);
-		}
-		/*
-		* Insert Before Last Element If It's Exist
-		* Example : 
-		* Ws = [1 , 2 , -> 3 , [empty]] 
-		* Ws after insertion = [1 , 2 , 4 , -> 3 ]
-		*/
-		else if (faulted_env->page_last_WS_element !=0){ 
-			LIST_INSERT_BEFORE(&(faulted_env->page_WS_list),(faulted_env->page_last_WS_element), nwse);
-		}else{
-			LIST_INSERT_TAIL(&(faulted_env->page_WS_list), nwse);
-		}
-	}
-	else
-	{
-		if (isPageReplacmentAlgorithmCLOCK())
-		{
-			int ret = alloc_page(faulted_env->env_page_directory, fault_va, PERM_USER | PERM_WRITEABLE, 0);
-			if(ret == E_NO_MEM)
-			{
-				panic("NOT ENOUGH MEMORY to allocate a new page for the page fault!");
-			}
-
-			// Search in disk and Validate
-			ret =  pf_read_env_page(faulted_env, (void*)fault_va);
-			if(ret == E_PAGE_NOT_EXIST_IN_PF)
-			{
-				if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))		
-				{
-					env_exit();
-				}
-			}
-
-			while(1){
-				bool found = 0;
-				struct WorkingSetElement *Element = faulted_env->page_last_WS_element;
-				for(int i = 0 ;i<wsSize;i++){
-					uint32 perms = pt_get_page_permissions(faulted_env->env_page_directory, Element->virtual_address);
-					if(!(perms & PERM_USED))
-					{
-						victimWSElement = Element;
-						found = 1;
-						break;
-					}
-					else
-					{
-						pt_set_page_permissions(faulted_env->env_page_directory, Element->virtual_address, 0, PERM_USED);
-					}
-					Element = LIST_NEXT(Element);
-					if(Element == NULL)
-						Element = LIST_FIRST(&(faulted_env->page_WS_list));
-				}
-				if (found){
-					faulted_env->page_last_WS_element = LIST_NEXT(Element);
-					if(faulted_env->page_last_WS_element == NULL)
-					{
-						faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
-					}
-					uint32 isModified = pt_get_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address)&PERM_MODIFIED;
-					if(isModified==PERM_MODIFIED)
-					{
-						uint32 *page_table_ptr;
-						struct FrameInfo* modified_page_frame_info = get_frame_info(faulted_env->env_page_directory, victimWSElement->virtual_address,&page_table_ptr);
-						int ret = pf_update_env_page(faulted_env, victimWSElement->virtual_address,modified_page_frame_info);
-						pt_set_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address, 0, PERM_MODIFIED);
-					}
-					struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
-					LIST_INSERT_AFTER(&(faulted_env->page_WS_list),(victimWSElement), nwse);	
-					env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
-
-					break ;
-				}
-			}
-		}
-		else if (isPageReplacmentAlgorithmLRU(PG_REP_LRU_TIME_APPROX))
-		{
-			//TODO: [PROJECT'25.IM#6] FAULT HANDLER II - #2 LRU Aging Replacement
-			//Your code is here
+			//TODO: [PROJECT'25.GM#3] FAULT HANDLER I - #3 placement
+			//Your code is here  
 			//Comment the following line
-			//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+
+			// allocate a new page with Write , Present and owner perms
 			int ret = alloc_page(faulted_env->env_page_directory, fault_va,PERM_USER|PERM_WRITEABLE, 0);
 			if(ret == E_NO_MEM)
 			{
@@ -523,90 +418,46 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				}
 			}
 
-			struct WorkingSetElement *Element = LIST_FIRST(&(faulted_env->page_WS_list));
-			uint32 min_time_stamp = Element->time_stamp;
-			victimWSElement = Element;
-			LIST_FOREACH(Element, &(faulted_env->page_WS_list)){
-				if(Element->time_stamp < min_time_stamp){
-					min_time_stamp = Element->time_stamp;
-					victimWSElement = Element;
-				}
-			}
-			uint32 isModified = pt_get_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address)&PERM_MODIFIED;
-			if(isModified==PERM_MODIFIED)
-			{
-				uint32 *page_table_ptr;
-				struct FrameInfo* modified_page_frame_info = get_frame_info(faulted_env->env_page_directory, victimWSElement->virtual_address,&page_table_ptr);
-				int ret = pf_update_env_page(faulted_env, victimWSElement->virtual_address,modified_page_frame_info);
-				pt_set_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address, 0, PERM_MODIFIED);
-			}
-			env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
 			struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
-			LIST_INSERT_TAIL(&(faulted_env->page_WS_list), nwse);
+			// while working set is not reached full anytime will just insert in last 
+			if(LIST_SIZE(&(faulted_env->page_WS_list))+1==faulted_env->page_WS_max_size &&faulted_env->page_last_WS_element == 0)
+			{
+				LIST_INSERT_TAIL(&(faulted_env->page_WS_list), nwse);
+				faulted_env->page_last_WS_element = LIST_FIRST(&faulted_env->page_WS_list);
+			}
+			/*
+			* Insert Before Last Element If It's Exist
+			* Example : 
+			* Ws = [1 , 2 , -> 3 , [empty]] 
+			* Ws after insertion = [1 , 2 , 4 , -> 3 ]
+			*/
+			else if (faulted_env->page_last_WS_element !=0){ 
+				LIST_INSERT_BEFORE(&(faulted_env->page_WS_list),(faulted_env->page_last_WS_element), nwse);
+			}else{
+				LIST_INSERT_TAIL(&(faulted_env->page_WS_list), nwse);
+			}
 		}
-		else if (isPageReplacmentAlgorithmModifiedCLOCK())
+		else
 		{
-			//TODO: [PROJECT'25.IM#6] FAULT HANDLER II - #3 Modified Clock Replacement
-			//Your code is here
-			//Comment the following line
-			//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
-			
-			// allocate a new page with Write , Present and owner perms
-			int ret = alloc_page(faulted_env->env_page_directory, fault_va, PERM_USER | PERM_WRITEABLE, 0);
-			if(ret == E_NO_MEM)
+			if (isPageReplacmentAlgorithmCLOCK())
 			{
-				panic("NOT ENOUGH MEMORY to allocate a new page for the page fault!");
-			}
-
-			// Search in disk and Validate
-			ret =  pf_read_env_page(faulted_env, (void*)fault_va);
-			if(ret == E_PAGE_NOT_EXIST_IN_PF)
-			{
-				if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))		
+				int ret = alloc_page(faulted_env->env_page_directory, fault_va, PERM_USER | PERM_WRITEABLE, 0);
+				if(ret == E_NO_MEM)
 				{
-					env_exit();
+					panic("NOT ENOUGH MEMORY to allocate a new page for the page fault!");
 				}
-			}
 
-			// Making sure that 
-			// if(faulted_env->page_last_WS_element == NULL)
-			// {
-			// 	faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
-			// }
-			while(1){
-				// Type One 
+				// Search in disk and Validate
+				ret =  pf_read_env_page(faulted_env, (void*)fault_va);
+				if(ret == E_PAGE_NOT_EXIST_IN_PF)
 				{
-					bool found = 0;
-					struct WorkingSetElement *Element = faulted_env->page_last_WS_element;
-					for(int i = 0 ;i<wsSize;i++){
-						uint32 perms = pt_get_page_permissions(faulted_env->env_page_directory, Element->virtual_address);
-						if(!(perms & PERM_USED) && !(perms & PERM_MODIFIED))
-						{
-							victimWSElement = Element;
-							found = 1;
-							break;
-						}
-						Element = LIST_NEXT(Element);
-						if(Element == NULL)
-							Element = LIST_FIRST(&(faulted_env->page_WS_list));
-					}
-					if(found)
+					if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))		
 					{
-						faulted_env->page_last_WS_element = LIST_NEXT(Element);
-						if(faulted_env->page_last_WS_element == NULL)
-						{
-							faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
-						}
-						
-						struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
-						LIST_INSERT_AFTER(&(faulted_env->page_WS_list),(victimWSElement), nwse);	
-						env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
-
-						break ;
+						env_exit();
 					}
 				}
-				// type two
-				{
+
+				while(1){
 					bool found = 0;
 					struct WorkingSetElement *Element = faulted_env->page_last_WS_element;
 					for(int i = 0 ;i<wsSize;i++){
@@ -647,8 +498,156 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 					}
 				}
 			}
+			else if (isPageReplacmentAlgorithmLRU(PG_REP_LRU_TIME_APPROX))
+			{
+				//TODO: [PROJECT'25.IM#6] FAULT HANDLER II - #2 LRU Aging Replacement
+				//Your code is here
+				//Comment the following line
+				//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+				int ret = alloc_page(faulted_env->env_page_directory, fault_va,PERM_USER|PERM_WRITEABLE, 0);
+				if(ret == E_NO_MEM)
+				{
+					panic("NOT ENOUGH MEMORY to allocate a new page for the page fault!");
+				}
+
+				// Search in disk and Validate
+				ret =  pf_read_env_page(faulted_env, (void*)fault_va);
+				if(ret == E_PAGE_NOT_EXIST_IN_PF)
+				{
+					if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))		
+					{
+						env_exit();
+					}
+				}
+
+				struct WorkingSetElement *Element = LIST_FIRST(&(faulted_env->page_WS_list));
+				uint32 min_time_stamp = Element->time_stamp;
+				victimWSElement = Element;
+				LIST_FOREACH(Element, &(faulted_env->page_WS_list)){
+					if(Element->time_stamp < min_time_stamp){
+						min_time_stamp = Element->time_stamp;
+						victimWSElement = Element;
+					}
+				}
+				uint32 isModified = pt_get_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address)&PERM_MODIFIED;
+				if(isModified==PERM_MODIFIED)
+				{
+					uint32 *page_table_ptr;
+					struct FrameInfo* modified_page_frame_info = get_frame_info(faulted_env->env_page_directory, victimWSElement->virtual_address,&page_table_ptr);
+					int ret = pf_update_env_page(faulted_env, victimWSElement->virtual_address,modified_page_frame_info);
+					pt_set_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address, 0, PERM_MODIFIED);
+				}
+				env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
+				struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
+				LIST_INSERT_TAIL(&(faulted_env->page_WS_list), nwse);
+			}
+			else if (isPageReplacmentAlgorithmModifiedCLOCK())
+			{
+				//TODO: [PROJECT'25.IM#6] FAULT HANDLER II - #3 Modified Clock Replacement
+				//Your code is here
+				//Comment the following line
+				//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+				
+				// allocate a new page with Write , Present and owner perms
+				int ret = alloc_page(faulted_env->env_page_directory, fault_va, PERM_USER | PERM_WRITEABLE, 0);
+				if(ret == E_NO_MEM)
+				{
+					panic("NOT ENOUGH MEMORY to allocate a new page for the page fault!");
+				}
+
+				// Search in disk and Validate
+				ret =  pf_read_env_page(faulted_env, (void*)fault_va);
+				if(ret == E_PAGE_NOT_EXIST_IN_PF)
+				{
+					if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))		
+					{
+						env_exit();
+					}
+				}
+
+				// Making sure that 
+				// if(faulted_env->page_last_WS_element == NULL)
+				// {
+				// 	faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+				// }
+				while(1){
+					// Type One 
+					{
+						bool found = 0;
+						struct WorkingSetElement *Element = faulted_env->page_last_WS_element;
+						for(int i = 0 ;i<wsSize;i++){
+							uint32 perms = pt_get_page_permissions(faulted_env->env_page_directory, Element->virtual_address);
+							if(!(perms & PERM_USED) && !(perms & PERM_MODIFIED))
+							{
+								victimWSElement = Element;
+								found = 1;
+								break;
+							}
+							Element = LIST_NEXT(Element);
+							if(Element == NULL)
+								Element = LIST_FIRST(&(faulted_env->page_WS_list));
+						}
+						if(found)
+						{
+							faulted_env->page_last_WS_element = LIST_NEXT(Element);
+							if(faulted_env->page_last_WS_element == NULL)
+							{
+								faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+							}
+							
+							struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
+							LIST_INSERT_AFTER(&(faulted_env->page_WS_list),(victimWSElement), nwse);	
+							env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
+
+							break ;
+						}
+					}
+					// type two
+					{
+						bool found = 0;
+						struct WorkingSetElement *Element = faulted_env->page_last_WS_element;
+						for(int i = 0 ;i<wsSize;i++){
+							uint32 perms = pt_get_page_permissions(faulted_env->env_page_directory, Element->virtual_address);
+							if(!(perms & PERM_USED))
+							{
+								victimWSElement = Element;
+								found = 1;
+								break;
+							}
+							else
+							{
+								pt_set_page_permissions(faulted_env->env_page_directory, Element->virtual_address, 0, PERM_USED);
+							}
+							Element = LIST_NEXT(Element);
+							if(Element == NULL)
+								Element = LIST_FIRST(&(faulted_env->page_WS_list));
+						}
+						if (found){
+							faulted_env->page_last_WS_element = LIST_NEXT(Element);
+							if(faulted_env->page_last_WS_element == NULL)
+							{
+								faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+							}
+							uint32 isModified = pt_get_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address)&PERM_MODIFIED;
+							if(isModified==PERM_MODIFIED)
+							{
+								uint32 *page_table_ptr;
+								struct FrameInfo* modified_page_frame_info = get_frame_info(faulted_env->env_page_directory, victimWSElement->virtual_address,&page_table_ptr);
+								int ret = pf_update_env_page(faulted_env, victimWSElement->virtual_address,modified_page_frame_info);
+								pt_set_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address, 0, PERM_MODIFIED);
+							}
+							struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
+							LIST_INSERT_AFTER(&(faulted_env->page_WS_list),(victimWSElement), nwse);	
+							env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
+
+							break ;
+						}
+					}
+				}
+			}
 		}
 	}
+#endif
 }
 
 void __page_fault_handler_with_buffering(struct Env * curenv, uint32 fault_va)

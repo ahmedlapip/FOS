@@ -62,7 +62,8 @@ void return_page(void* va)
 {
 	unmap_frame(ptr_page_directory, ROUNDDOWN((uint32)va, PAGE_SIZE));
 }
-void* exact_fit(uint32 size,uint32 start,uint32 end){
+
+void* exact_fit(uint32 size,uint32 start,uint32 end,uint32 old_va,uint32 old_size,bool is_realloc){
 	uint32* ptr_table;
 	uint32 current_size = 0;
 	uint32 start_page = 0;
@@ -71,7 +72,7 @@ void* exact_fit(uint32 size,uint32 start,uint32 end){
 	for(uint32 i = start; i < end; i += PAGE_SIZE)
 	{
 		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
-		if(ptr_fi == NULL)
+		if(ptr_fi == NULL||(is_realloc&&i>=old_va&&i<old_va+old_size))
 		{
 			if(!found){
 				start_page = i;
@@ -97,7 +98,7 @@ void* exact_fit(uint32 size,uint32 start,uint32 end){
 	}
 	return NULL;
 }
-void* worst_fit(uint32 size,uint32 start,uint32 end){
+void* worst_fit(uint32 size,uint32 start,uint32 end,uint32 old_va,uint32 old_size,bool is_realloc){
 	
 	uint32* ptr_table;
 	uint32 max_size = 0;
@@ -109,7 +110,7 @@ void* worst_fit(uint32 size,uint32 start,uint32 end){
 	{
 		struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,i, &ptr_table);
 
-		if(ptr_fi == NULL)
+		if(ptr_fi == NULL||(is_realloc&&i>=old_va&&i<old_va+old_size))
 		{
 			if(found == 0){
 				start_page = i;
@@ -136,11 +137,11 @@ void* worst_fit(uint32 size,uint32 start,uint32 end){
 	}
 	return NULL;
 }
-void* custom_fit(uint32 size,uint32 start,uint32 end){
-	void* exact = exact_fit(size,start,end);
+void* custom_fit(uint32 size,uint32 start,uint32 end,uint32 old_va,uint32 old_size,bool is_realloc){
+	void* exact = exact_fit(size,start,end,old_va,old_size,is_realloc);
 	if(exact!=NULL)
 		return exact;
-	void* worst = worst_fit(size,start,end);
+	void* worst = worst_fit(size,start,end,old_va,old_va,is_realloc);
 	if(worst!=NULL)
 		return worst;
 	uint32 start_page = kheapPageAllocBreak;	
@@ -173,7 +174,7 @@ void* kmalloc(unsigned int size)
 		}
 		size = ROUNDUP(size, PAGE_SIZE);
 		//page allocator
-		void* start_page = custom_fit(size,kheapPageAllocStart,kheapPageAllocBreak);
+		void* start_page = custom_fit(size,kheapPageAllocStart,kheapPageAllocBreak,0,0,0);
 		if(start_page==NULL){
 			release_kspinlock(&kheap_sl);
 			return NULL;
@@ -190,6 +191,7 @@ void* kmalloc(unsigned int size)
 		release_kspinlock(&kheap_sl);
 		return start_page;
 	#endif
+	return NULL;
 }
 //=================================
 // [2] FREE SPACE FROM KERNEL HEAP:
@@ -258,6 +260,7 @@ unsigned int kheap_virtual_address(unsigned int physical_address)
 		unsigned int pa = kheap_physical_address(va);
 		return (pa==0?0:va);
 	#endif
+	return 0;
 	/*EFFICIENT IMPLEMENTATION ~O(1) IS REQUIRED */
 }
 
@@ -281,6 +284,7 @@ unsigned int kheap_physical_address(unsigned int virtual_address) {
 		uint32 pa = (page & PAGE_MASK) | (virtual_address & ~PAGE_MASK);
 		return pa;
 	#endif
+	return 0;
 }
 
 
@@ -302,7 +306,8 @@ extern __inline__ uint32 get_block_size(void *va);
 void *krealloc(void *virtual_address, uint32 new_size)
 {
 	#if USE_KHEAP
-		if(virtual_address==0)
+		uint32* ptr_table;
+		if(virtual_address==0||get_frame_info(ptr_page_directory,virtual_address,&ptr_table)==NULL)
 			return kmalloc(new_size);
 		if(new_size == 0){
 			kfree(virtual_address);
@@ -311,9 +316,9 @@ void *krealloc(void *virtual_address, uint32 new_size)
 		uint32 start_va = ROUNDDOWN(virtual_address,PAGE_SIZE);
 		uint32 old_size;
 		if(virtual_address<dynAllocEnd&&virtual_address>=dynAllocStart)
-		old_size = get_block_size(virtual_address);	
+			old_size = get_block_size(virtual_address);	
 		else
-		old_size = to_frame_info(start_va)->page_size;
+			old_size = get_frame_info(ptr_page_directory,start_va,&ptr_table)->page_size;
 	
 		if(old_size<=DYN_ALLOC_MAX_BLOCK_SIZE&&new_size<=DYN_ALLOC_MAX_BLOCK_SIZE){
 			void* new_va = realloc_block(virtual_address,new_size);
@@ -340,51 +345,31 @@ void *krealloc(void *virtual_address, uint32 new_size)
 		}
 		if(old_size>DYN_ALLOC_MAX_BLOCK_SIZE&&new_size>DYN_ALLOC_MAX_BLOCK_SIZE){
 			new_size = ROUNDUP(new_size,PAGE_SIZE);
-			struct PageRef_List cpy_old_data;
-			struct PageRefElement* page = kmalloc(sizeof(struct PageRefElement));
-			LIST_INIT(&cpy_old_data);
-			uint32* ptr_table;
-			for(uint32 current_va = start_va; current_va < start_va+old_size;current_va+=PAGE_SIZE){
-				get_page_table(ptr_page_directory,current_va,&ptr_table);
-				uint32 entry = ptr_table[PTX(current_va)];
-				page->virtual_address=entry;
-				LIST_INSERT_TAIL(&cpy_old_data,page);
-			}
-			kfree(virtual_address);
-			void* new_va = custom_fit(new_size,kheapPageAllocStart,kheapPageAllocBreak);
+			void* new_va = custom_fit(new_size,kheapPageAllocStart,kheapPageAllocBreak,start_va,old_size,1);
 			if(new_va!=NULL){
-				for(uint32 current_va = new_va; current_va < new_va+new_size;current_va+=PAGE_SIZE){
-					if(LIST_SIZE(&cpy_old_data)){
-						struct PageRefElement* page = LIST_FIRST(&cpy_old_data);
-						uint32 entry = page->virtual_address;
-						get_page_table(ptr_page_directory,current_va,&ptr_table);
-						ptr_table[PTX(current_va)]=entry;
-						LIST_REMOVE(&cpy_old_data,page);
-					}else{
-						get_page(current_va);
-					}
+				uint32* ptr_table;
+				for(uint32 i = 0;i<MIN(old_size,new_size);i+=PAGE_SIZE){
+					get_page_table(ptr_page_directory,start_va+i,&ptr_table);
+					uint32 perm = ptr_table[PTX(start_va+i)]&~PAGE_MASK;
+					get_page(new_va+i);
+					memcpy(new_va+i,start_va+i,PAGE_SIZE);
+					return_page(start_va+i);
+					get_page_table(ptr_page_directory,new_va+i,&ptr_table);
+					ptr_table[PTX(new_va+i)]|=perm;
 				}
-				struct FrameInfo* start_fi = get_frame_info(ptr_page_directory,new_va,&ptr_table);
-				start_fi->page_size=new_size;
-				while(LIST_SIZE(&cpy_old_data)){
-					struct PageRefElement* page = LIST_FIRST(&cpy_old_data);
-					LIST_REMOVE(&cpy_old_data,page);
+				if(new_size>old_size){
+					for(uint32 i = old_size;i<new_size;i+=PAGE_SIZE){
+						get_page(new_va+i);
+					}
+				}else{
+					for(uint32 i = new_size;i<old_size;i+=PAGE_SIZE){
+						return_page(start_va+i);
+					}
 				}
 				return new_va;
 			}
-			for(uint32 current_va = start_va; current_va < start_va+old_size;current_va+=PAGE_SIZE){
-				if(LIST_SIZE(&cpy_old_data)){
-					struct PageRefElement* page = LIST_FIRST(&cpy_old_data);
-					uint32 entry = page->virtual_address;
-					get_page_table(ptr_page_directory,current_va,&ptr_table);
-					ptr_table[PTX(current_va)]=entry;
-					LIST_REMOVE(&cpy_old_data,page);
-				}
-			}
-			struct FrameInfo* start_fi = get_frame_info(ptr_page_directory,start_va,&ptr_table);
-			start_fi->page_size=old_size;
 			return NULL;
 		}
-		
 	#endif
+	return NULL;
 }

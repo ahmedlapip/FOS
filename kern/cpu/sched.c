@@ -412,6 +412,7 @@ void update_WS_time_stamps()
 	//Your code is here
 	//Comment the following line
 	//panic("update_WS_time_stamps is not implemented yet...!!");
+	#if USE_KHEAP
 	struct Env* cur = get_cpu_proc();
 	struct WorkingSetElement *Element = NULL;
 	//cprintf("********** Updating time stamps for env %s **********\n", cur->prog_name);
@@ -422,4 +423,5 @@ void update_WS_time_stamps()
 		pt_set_page_permissions(cur->env_page_directory, Element->virtual_address, 0, PERM_USED);
 		//cprintf("VA: %x, time_stamp: %x\n", Element->virtual_address, Element->time_stamp);
 	}
+	#endif
 }
