@@ -162,7 +162,7 @@ void sched_init_RR(uint8 quantum)
 	sched_delete_ready_queues();
 	ProcessQueues.env_ready_queues = kmalloc(sizeof(struct Env_Queue));
 	quantums = kmalloc(num_of_ready_queues * sizeof(uint8));
-#endif
+	#endif
 	quantums[0] = quantum;
 	kclock_set_quantum(quantums[0]);
 	init_queue(&(ProcessQueues.env_ready_queues[0]));
@@ -315,6 +315,7 @@ struct Env *fos_scheduler_BSD()
 //=============================
 struct Env *fos_scheduler_PRIRR()
 {
+	#if USE_KHEAP
 	/*To protect process Qs (or info of current process) in multi-CPU************************/
 	if (!holding_kspinlock(&ProcessQueues.qlock))
 		panic("fos_scheduler_PRIRR: q.lock is not held by this CPU while it's expected to be.");
@@ -341,6 +342,8 @@ struct Env *fos_scheduler_PRIRR()
 	}
 	kclock_set_quantum(quantums[0]);
 	return proc;
+	#endif
+	return NULL;
 	// panic("fos_scheduler_PRIRR() is not implemented yet...!!");
 }
 
@@ -350,6 +353,7 @@ struct Env *fos_scheduler_PRIRR()
 //========================================
 void clock_interrupt_handler(struct Trapframe *tf)
 {
+	#if USE_KHEAP
 	if (isSchedMethodPRIRR())
 	{
 		// TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #4 clock_interrupt_handler
@@ -376,6 +380,7 @@ void clock_interrupt_handler(struct Trapframe *tf)
 			release_kspinlock(&ProcessQueues.qlock);
 		}
 	}
+	#endif
 
 	/********DON'T CHANGE THESE LINES***********/
 	ticks++;

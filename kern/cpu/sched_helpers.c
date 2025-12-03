@@ -687,6 +687,7 @@ int get_load_average()
 /********* for Priority RR Scheduler *************/
 void env_set_priority(int envID, int priority)
 {
+	#if USE_KHEAP
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 env_set_priority
 	//Your code is here
 	struct Env *env;
@@ -702,13 +703,16 @@ void env_set_priority(int envID, int priority)
 	else {
 		env->priority=priority;
 	}
+	#endif
 }
 
 void sched_set_starv_thresh(uint32 starvThresh)
 {
+	#if USE_KHEAP
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 sched_set_starv_thresh
 	//Your code is here
 	//Comment the following line
 	starvThr=starvThresh;
 	//panic("sched_set_starv_thresh() is not implemented yet...!!");
+	#endif
 }
