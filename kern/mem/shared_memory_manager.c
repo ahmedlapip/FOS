@@ -90,7 +90,7 @@ int size_of_shared_object(int32 ownerID, char* shareName) {
 //Allocates a new shared object and initialize its member
 //It dynamically creates the "framesStorage"
 //Return: allocatedObject (pointer to struct Share) passed by reference
-struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isWritable, void* virtual_address) {
+struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isWritable, void* start_va) {
 	#if USE_KHEAP
 		struct Share* new_share = kmalloc(sizeof(struct Share));
 		if(new_share == NULL){
@@ -108,6 +108,7 @@ struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isW
 		new_share->references = 1;
 		new_share->ID = (((uint32)new_share) << 1) >> 1;
 		new_share->isWritable = isWritable;
+		new_share->start_va = start_va;
 		strcpy(new_share->name, shareName);
 		return new_share;
 	#endif
@@ -228,8 +229,8 @@ void free_share(struct Share* ptrShare) {
 int delete_shared_object(int32 sharedObjectID, void *startVA) {
 	#if USE_KHEAP
 	struct Env* myenv = get_cpu_proc(); //The calling environment
-	struct Share* share = LIST_FIRST(&AllShares.shares_list);
-	for(; share; share = LIST_NEXT(share)){
+	struct Share* share = NULL;
+	LIST_FOREACH(share, &(AllShares.shares_list)){
 		if(share->ID == sharedObjectID){
 			break;
 		}
@@ -239,9 +240,26 @@ int delete_shared_object(int32 sharedObjectID, void *startVA) {
 	}
 	uint32 start_va = (uint32)startVA;
 	uint32 end_va = ROUNDUP(start_va + share->size, PAGE_SIZE);
-	for(uint32 current_va = start_va; current_va < end_va; current_va += PAGE_SIZE){
+	uint32 pt_size = 4 << 20;
+	uint32 current_pt = ROUNDDOWN(start_va, pt_size);
+	for(uint32 current_va = start_va, prev_pt = ROUNDDOWN(current_va, pt_size); current_va < end_va; prev_pt = current_pt ,current_va += PAGE_SIZE){
 		wait_ksemaphore(&sm_semaphore);
 			unmap_frame(myenv->env_page_directory, current_va);
+			current_pt = ROUNDDOWN(current_va, pt_size);
+			if(current_pt != prev_pt){
+				bool pt_empty = 1;
+				uint32* ptr_page_table = NULL;
+				get_page_table(myenv->env_page_directory, current_va - PAGE_SIZE, &ptr_page_table);
+				for(uint32 i = 0; i < PTSIZE; i += PAGE_SIZE){
+					if(ptr_page_table[PTX(i)] & PERM_PRESENT){
+						pt_empty = 0;
+						break;
+					}
+				}
+				if(pt_empty){
+					del_page_table(myenv->env_page_directory, current_va);
+				}
+			}
 		signal_ksemaphore(&sm_semaphore);
 	}
 	wait_ksemaphore(&sm_semaphore);

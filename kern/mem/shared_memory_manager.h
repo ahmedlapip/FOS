@@ -32,6 +32,8 @@ struct Share
 	uint8 isWritable;
 	//to store frames to be shared
 	struct FrameInfo** framesStorage;
+	//start va for share object
+	void* start_va;
 	// list link pointers
 	LIST_ENTRY(Share) prev_next_info;
 
