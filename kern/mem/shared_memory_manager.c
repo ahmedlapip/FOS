@@ -203,6 +203,7 @@ int get_shared_object(int32 ownerID, char* shareName, void* virtual_address) {
 //it should free its framesStorage and the share object itself
 //TODO: [PROJECT'25.BONUS#5] EXIT #2 - free_share
 void free_share(struct Share* ptrShare) {
+	#if USE_KHEAP
 	if(!ptrShare){
 		panic("TRYING TO FREE A NON EXISTING SHARED OBJECT in free_share");
 	}
@@ -211,6 +212,7 @@ void free_share(struct Share* ptrShare) {
 	signal_ksemaphore(&AllShares.shares_semaphore);
 	kfree(ptrShare->framesStorage);
 	kfree(ptrShare);
+	#endif
 }
 
 
@@ -224,6 +226,7 @@ void free_share(struct Share* ptrShare) {
 //	b) E_SHARED_MEM_NOT_EXISTS if the shared object is not exists
 //TODO: [PROJECT'25.BONUS#5] EXIT #2 - delete_shared_object
 int delete_shared_object(int32 sharedObjectID, void *startVA) {
+	#if USE_KHEAP
 	struct Env* myenv = get_cpu_proc(); //The calling environment
 	struct Share* share = LIST_FIRST(&AllShares.shares_list);
 	for(; share; share = LIST_NEXT(share)){
@@ -249,6 +252,7 @@ int delete_shared_object(int32 sharedObjectID, void *startVA) {
 	}
 	tlbflush();
 	return 0;
+	#endif
 	// Steps:
 	//	1) Get the shared object from the "shares" array (use get_share_object_ID())
 	//	2) Unmap it from the current environment "myenv"
