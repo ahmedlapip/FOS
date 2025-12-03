@@ -503,6 +503,16 @@ void env_free(struct Env *e)
 	// [3] free the PAGE working set itself from the main memory
 	// [4] free the USER HEAP block allocator [if exists]
 	// [5] Free Shared variables [if any]
+<<<<<<< Updated upstream
+=======
+	// free_share();
+	// struct Share * share = NULL;
+	// LIST_FOREACH(share, &AllShares.shares_list) {
+	// 	if (share->ownerID == e->env_id) {
+	// 		int ret = delete_shared_object(share->ID, share->start_va);
+	// 	}
+	// }
+>>>>>>> Stashed changes
 	// [6] Free Semaphores [if any]
 	// [7] Free all TABLES from the main memory
 	// [8] free the page DIRECTORY from the main memory
