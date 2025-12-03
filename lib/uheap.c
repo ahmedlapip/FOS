@@ -98,7 +98,7 @@ void uheap_init()
 		uheapPlaceStrategy = sys_get_uheap_strategy();
 		uheapPageAllocStart = dynAllocEnd + PAGE_SIZE;
 		uheapPageAllocBreak = uheapPageAllocStart;
-		memset(va_to_share_id, E_NOT_ASSIGNED, size_of_va);
+		memset(va_to_share_id, E_NOT_ASSIGNED, sizeof size_of_va);
 		__firstTimeFlag = 0;
 	}
 	init_uspinlock(&lock, "user heap lock", 1);
