@@ -29,21 +29,24 @@ void init_channel(struct Channel *chan, char *name)
 void sleep(struct Channel *chan, struct kspinlock* lk)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #1 CHANNEL - sleep
+	#if USE_KHEAP
 	acquire_kspinlock(&ProcessQueues.qlock);
-	if (lk != NULL) {
-		release_kspinlock(lk);
-	}
+	if (lk) release_kspinlock(lk);
 	
-	struct Env * current_process  = get_cpu_proc();
+	struct Env * current_process = get_cpu_proc();
+	if (!current_process) {
+		release_kspinlock(&ProcessQueues.qlock);
+		if (lk) acquire_kspinlock(lk);
+		panic("No running process to block");
+	}
 	current_process->env_status = ENV_BLOCKED;
 	current_process->channel = chan;
 	enqueue(&chan->queue, current_process);
 	sched();
 
 	release_kspinlock(&ProcessQueues.qlock);
-	if (lk != NULL) {
-		acquire_kspinlock(lk);
-	}
+	if (lk) acquire_kspinlock(lk);
+	#endif
 }
 
 //==================================================
@@ -56,6 +59,7 @@ void sleep(struct Channel *chan, struct kspinlock* lk)
 void wakeup_one(struct Channel *chan)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #2 CHANNEL - wakeup_one
+	#if USE_KHEAP
 	acquire_kspinlock(&ProcessQueues.qlock);
 	
 	struct Env * process = dequeue(&chan->queue);
@@ -66,6 +70,7 @@ void wakeup_one(struct Channel *chan)
 	}
 
 	release_kspinlock(&ProcessQueues.qlock);
+	#endif
 }
 
 //====================================================
@@ -79,6 +84,7 @@ void wakeup_one(struct Channel *chan)
 void wakeup_all(struct Channel *chan)
 {
 	//TODO: [PROJECT'25.IM#5] KERNEL PROTECTION: #3 CHANNEL - wakeup_all
+	#if USE_KHEAP
 	acquire_kspinlock(&ProcessQueues.qlock);
 
 	while (queue_size(&chan->queue)) {
@@ -89,5 +95,6 @@ void wakeup_all(struct Channel *chan)
 	}
 
 	release_kspinlock(&ProcessQueues.qlock);
+	#endif
 }
 
