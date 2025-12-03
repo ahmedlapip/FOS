@@ -296,12 +296,4 @@ void sys_env_set_priority(int32 envID, int priority)
 }
 //=============================================
 
-void sys_block_process(struct uspinlock * lock) {
-	release_uspinlock(lock);
-	syscall(SYS_block_process, 0, 0, 0, 0, 0);
-	acquire_uspinlock(lock);
-}
 
-void sys_wakeup_all() {
-	syscall(SYS_wakeup_all, 0, 0, 0, 0, 0);
-}

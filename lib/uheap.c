@@ -106,12 +106,11 @@ void uheap_init()
 
 bool block_process_on_allocator_channel()
 {
-	sys_block_process((void *)&lock);
-	return 1;
+	return 0;
 }
 
 void wakeup_all_on_allocator_channel() {
-	sys_wakeup_all();
+	return;
 }
 
 //==============================================

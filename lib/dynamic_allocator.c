@@ -97,8 +97,8 @@ void *alloc_block(uint32 size)
 		page->block_size = closestSize;
 		page->num_of_free_blocks = (PAGE_SIZE / closestSize) - 1;
 		struct BlockElement * block = (struct BlockElement *) pageVa;
-		for (uint32 i = 1; i < PAGE_SIZE / closestSize; i += 1) {
-			struct BlockElement * newBlock = (struct BlockElement *) (pageVa + (i * closestSize));
+		for (uint32 i = closestSize; i < PAGE_SIZE; i += closestSize) {
+			struct BlockElement * newBlock = (struct BlockElement *) (pageVa + i);
 			LIST_INSERT_TAIL(&freeBlockLists[idx], newBlock);
 		}
 		return block;
@@ -202,23 +202,29 @@ void *realloc_block(void* va, uint32 new_size)
 	if (new_size > DYN_ALLOC_MAX_BLOCK_SIZE) {
 		panic("new_size exceeds dynamic allocator block max size.");
 	}
+	if((uint32)va < dynAllocStart || (uint32)va >= dynAllocEnd) {
+		panic("VA is out of dynamic allocator boundaries");
+	}
+	if (new_size == 0) {
+		free_block(va);
+		return NULL;
+	}
+	if (va == NULL) {
+		return alloc_block(new_size);
+	}
 	uint32 closestBase = log2Ceil(MAX(new_size, DYN_ALLOC_MIN_BLOCK_SIZE));
 	uint32 closestSize = 1 << closestBase;
 	uint32 idx = closestBase - LOG2_MIN_SIZE;
-	int oldBlockIdx = -1;
-	bool isFromAllocator = (uint32) va >= dynAllocStart && (uint32) va < dynAllocEnd;
-	if (isFromAllocator) {
-		uint32 oldBlockSize = get_block_size(va);
-		if (oldBlockSize == closestSize) {
-			return va;
-		}
-		oldBlockIdx = log2Ceil(oldBlockSize) - LOG2_MIN_SIZE;
+	uint32 oldBlockSize = get_block_size(va);
+	uint32 oldBlockIdx = log2Ceil(oldBlockSize) - LOG2_MIN_SIZE;
+	if (oldBlockSize == closestSize) {
+		return va;
 	}
 	if (!LIST_EMPTY(&freeBlockLists[idx])) {
-		if (isFromAllocator) {
-			free_block(va);
-		}
-		return get_block_from_free_blocks(idx);
+		void * new_va = get_block_from_free_blocks(idx);
+		memcpy(new_va, va, MIN(new_size, oldBlockSize));
+		free_block(va);
+		return new_va;
 	}
 	if (!LIST_EMPTY(&freePagesList)) {
 		struct PageInfoElement * page = LIST_FIRST(&freePagesList);
@@ -232,9 +238,8 @@ void *realloc_block(void* va, uint32 new_size)
 			struct BlockElement * newBlock = (struct BlockElement *) (pageVa + i);
 			LIST_INSERT_TAIL(&freeBlockLists[idx], newBlock);
 		}
-		if (isFromAllocator) {
-			free_block(va);
-		}
+		memcpy(block, va, MIN(new_size, oldBlockSize));
+		free_block(va);
 		return block;
 	}
 	while (LIST_EMPTY(&freeBlockLists[idx]) && idx <= (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {
@@ -246,10 +251,10 @@ void *realloc_block(void* va, uint32 new_size)
 	if (idx > (LOG2_MAX_SIZE - LOG2_MIN_SIZE)) {		
 		return NULL;
 	}
-	if (isFromAllocator) {
-		free_block(va);
-	}
-	return get_block_from_free_blocks(idx);
+	void * new_va = get_block_from_free_blocks(idx);
+	memcpy(new_va, va, MIN(new_size, oldBlockSize));
+	free_block(va);
+	return new_va;
 }
 
 uint32 log2Ceil(uint32 x) {

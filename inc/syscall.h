@@ -54,8 +54,6 @@ enum
 	//Your code is here
 	SYS_env_set_priority,
 	//=====================================================================
-	SYS_block_process,
-	SYS_wakeup_all,
 	NSYSCALLS
 };
 

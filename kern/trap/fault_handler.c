@@ -252,7 +252,79 @@ int get_optimal_num_faults(struct WS_List *initWorkingSet, int maxWSSize, struct
 	//TODO: [PROJECT'25.IM#1] FAULT HANDLER II - #2 get_optimal_num_faults
 	//Your code is here
 	//Comment the following line
-	panic("get_optimal_num_faults() is not implemented yet...!!");
+	//panic("get_optimal_num_faults() is not implemented yet...!!");
+
+	//Initialize a new WS to freely use it and the ret value
+	int NumOfFaults = 0;
+	#if USE_KHEAP
+	struct WS_List tmpWSList;
+	LIST_INIT(&tmpWSList);
+
+	//Filling the initialized WS list with the intiWorkingSet
+	struct WorkingSetElement *WSelement;
+	LIST_FOREACH(WSelement, initWorkingSet)
+	{
+		struct WorkingSetElement* NewWSElm = env_page_ws_list_create_element(NULL, WSelement->virtual_address);
+		LIST_INSERT_TAIL(&tmpWSList, NewWSElm);
+	}
+	
+	//looping in the page refrences
+	struct PageRefElement *PRelement;
+	LIST_FOREACH(PRelement, pageReferences)
+	{
+		//check if the page is in the WS
+		bool found = 0;
+		LIST_FOREACH(WSelement, &tmpWSList)
+		{
+			if (WSelement->virtual_address == PRelement->virtual_address)
+			{
+				found = 1;
+				break;
+			}
+		}
+		if (found)
+		{
+			continue;
+		}
+
+		//Not found = fault
+		NumOfFaults++;
+		if (LIST_SIZE(&tmpWSList) == maxWSSize)
+		{
+			//Search fot the furhest page to delete
+			struct WorkingSetElement* VictimElement = NULL;
+			uint32 maxFar = 0;
+			LIST_FOREACH(WSelement, &tmpWSList)
+			{
+				struct PageRefElement* cur = PRelement->prev_next_info.le_next;
+				uint32 curFar = 1;
+				while(cur != NULL && WSelement->virtual_address != cur->virtual_address)
+				{
+					cur = cur->prev_next_info.le_next;
+					curFar++;
+				}
+				if (curFar > maxFar)
+				{
+					maxFar = curFar;
+					VictimElement = WSelement;
+				}
+			}
+			LIST_REMOVE(&tmpWSList, VictimElement);
+			kfree(VictimElement);
+		}
+		//inserting the new page to the WS
+		struct WorkingSetElement* nwse = env_page_ws_list_create_element(NULL, PRelement->virtual_address);
+		LIST_INSERT_TAIL(&tmpWSList, nwse);
+	}
+	//Freeing the memory from the tmpWSList
+	while(LIST_SIZE(&tmpWSList))
+	{
+		struct WorkingSetElement* wse = LIST_FIRST(&tmpWSList);
+		LIST_REMOVE(&tmpWSList, wse); 
+		kfree(wse);
+	}
+	#endif
+	return NumOfFaults;
 }
 
 void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
@@ -271,7 +343,60 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		//TODO: [PROJECT'25.IM#1] FAULT HANDLER II - #1 Optimal Reference Stream
 		//Your code is here
 		//Comment the following line
-		panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+		//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+		if (!faulted_env->FaultedBefore)
+		{
+			faulted_env->FaultedBefore = 1;
+			LIST_INIT(&faulted_env->OptimalWS);
+			struct WorkingSetElement* ptr_NWS = NULL;
+			struct WorkingSetElement* element = NULL;
+			LIST_FOREACH(element, &faulted_env->page_WS_list)
+			{
+				ptr_NWS = env_page_ws_list_create_element(faulted_env, element->virtual_address);
+				LIST_INSERT_TAIL(&faulted_env->OptimalWS, ptr_NWS);
+			}
+		}
+
+		struct PageRefElement* NewRefElm = kmalloc(sizeof(struct PageRefElement));
+		NewRefElm->virtual_address = fault_va;
+		struct WorkingSetElement* element = NULL;
+		LIST_INSERT_TAIL(&(faulted_env->referenceStreamList), NewRefElm);
+		if (LIST_SIZE(&(faulted_env->OptimalWS)) == faulted_env->page_WS_max_size)
+		{
+			while(LIST_SIZE(&(faulted_env->OptimalWS)))
+			{
+				element = LIST_FIRST(&faulted_env->OptimalWS);
+				LIST_REMOVE(&faulted_env->OptimalWS, element);
+				pt_set_page_permissions(faulted_env->env_page_directory, element->virtual_address, 0, PERM_PRESENT);
+				kfree(element);
+			}
+		}
+
+		
+		struct WorkingSetElement* NewWSelment = env_page_ws_list_create_element(faulted_env, fault_va);
+		int ret = alloc_page(faulted_env->env_page_directory, fault_va,PERM_USER|PERM_WRITEABLE, 0);
+		if(ret == E_NO_MEM)
+		{
+			panic("NOT ENOUGH MEMORY to allocate a new page for the page fault!");
+		}
+
+		if (ret == 1)
+		{
+			pt_set_page_permissions(faulted_env->env_page_directory, NewWSelment->virtual_address, PERM_PRESENT, 0);
+		}
+		else
+		{
+			int ret = pf_read_env_page(faulted_env, (void*)fault_va);
+			if(ret == E_PAGE_NOT_EXIST_IN_PF)
+			{
+				if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))		
+				{
+					env_exit();
+				}
+			}
+			pt_set_page_permissions(faulted_env->env_page_directory, NewWSelment->virtual_address, PERM_PRESENT, 0);
+		}
+		LIST_INSERT_TAIL(&faulted_env->OptimalWS, NewWSelment);
 	}
 	else if(wsSize < (faulted_env->page_WS_max_size))
 	{
