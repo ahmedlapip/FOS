@@ -48,7 +48,6 @@ void _main(void)
 		}
 		//2012: unlock
 		sys_unlock_cons();
-
 		Elements = malloc(sizeof(int) * NumOfElements) ;
 
 		int  i ;

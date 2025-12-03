@@ -1,10 +1,12 @@
 #include <inc/lib.h>
 
+#define E_NOT_ASSIGNED -1
 //==================================================================================//
 //============================== GIVEN FUNCTIONS ===================================//
 //==================================================================================//
 bool is_allocated[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
 uint32 size_of_va[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
+uint32 va_to_share_id[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
 //==============================================
 // [0] CUSTOM HELPER FUNCTIONS:
 //==============================================
@@ -96,6 +98,7 @@ void uheap_init()
 		uheapPlaceStrategy = sys_get_uheap_strategy();
 		uheapPageAllocStart = dynAllocEnd + PAGE_SIZE;
 		uheapPageAllocBreak = uheapPageAllocStart;
+		memset(va_to_share_id, E_NOT_ASSIGNED, size_of_va);
 		__firstTimeFlag = 0;
 	}
 	init_uspinlock(&lock, "user heap lock", 1);
@@ -205,11 +208,13 @@ void* smalloc(char *sharedVarName, uint32 size, uint8 isWritable) {
 
 		int ret = sys_create_shared_object(sharedVarName, size, isWritable, start_va);
 		if(ret == E_SHARED_MEM_EXISTS || ret == E_NO_SHARE){
-			if((uint32)start_va == uheapPageAllocBreak - size)
+			if((uint32)start_va == uheapPageAllocBreak - size){
 				uheapPageAllocBreak = (uint32)start_va;
+			}
 			return NULL;
 		}
 		mark_range((uint32)start_va, ROUNDUP((uint32)start_va + size, PAGE_SIZE));
+		va_to_share_id[((uint32)start_va - USER_HEAP_START) / PAGE_SIZE] = ret;
 		return start_va;
 	#endif
 }
@@ -231,11 +236,13 @@ void* sget(int32 ownerEnvID, char *sharedVarName) {
 			return NULL;
 		int ret = sys_get_shared_object(ownerEnvID, sharedVarName, start_va);
 		if(ret == E_SHARED_MEM_NOT_EXISTS){
-			if((uint32)start_va == uheapPageAllocBreak - shared_obj_size)
+			if((uint32)start_va == uheapPageAllocBreak - shared_obj_size){
 				uheapPageAllocBreak = (uint32)start_va;
+			}
 			return NULL;
 		}
 		mark_range((uint32)start_va, ROUNDUP((uint32)start_va + shared_obj_size, PAGE_SIZE));
+		va_to_share_id[((uint32)start_va - USER_HEAP_START) / PAGE_SIZE] = ret;
 		return start_va;
 	#endif
 
@@ -282,13 +289,21 @@ void *realloc(void *virtual_address, uint32 new_size)
 //	use sys_delete_shared_object(...); which switches to the kernel mode,
 //	calls delete_shared_object(...) in "shared_memory_manager.c", then switch back to the user mode here
 //	the delete_shared_object() function is empty, make sure to implement it.
-void sfree(void* virtual_address)
-{
-	//TODO: [PROJECT'25.BONUS#5] EXIT #2 - sfree
-	//Your code is here
-	//Comment the following line
-	panic("sfree() is not implemented yet...!!");
+void sfree(void* virtual_address) {
+	if((uint32)virtual_address >= USER_HEAP_MAX || (uint32)virtual_address < USER_HEAP_START){
+		panic("ADDRESS NOT IN BOUNDS OF User Heap @sfree");
+	}
+	uint32 shareID = va_to_share_id[((uint32)virtual_address - USER_HEAP_START) / PAGE_SIZE];
+	if(shareID == E_NOT_ASSIGNED){
+		panic("SHARE OBJECT DOESN'T EXIST @sfree");
+	}
 
+	uint32 ret = sys_delete_shared_object(shareID, virtual_address);
+	
+	if(ret == E_SHARED_MEM_NOT_EXISTS){
+		panic("SHARE OBJECT DOESN'T EXIST @sfree");
+	}
+	va_to_share_id[((uint32)virtual_address - USER_HEAP_START) / PAGE_SIZE] = E_NOT_ASSIGNED;
 	//	1) you should find the ID of the shared variable at the given address
 	//	2) you need to call sys_freeSharedObject()
 }
