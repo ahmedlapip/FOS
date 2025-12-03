@@ -31,6 +31,7 @@ void kheap_init()
 	//==================================================================================
 	init_channel(&allocator_channel, "allocator channel");
 	init_kspinlock(&kheap_sl, "kheap lock");
+	init_kspinlock(&da_sl, "dalloc lock");
 }
 
 //==============================================
@@ -47,7 +48,7 @@ int get_page(void* va)
 bool block_process_on_allocator_channel()
 {
 	if (get_cpu_proc() == NULL) return 0;
-	sleep(&allocator_channel, &kheap_sl);
+	sleep(&allocator_channel, &da_sl);
 	return 1;
 }
 
@@ -161,19 +162,19 @@ void* custom_fit(uint32 size,uint32 start,uint32 end,uint32 old_va,uint32 old_si
 void* kmalloc(unsigned int size)
 {
 	#if USE_KHEAP
-		acquire_kspinlock(&kheap_sl);
 		if(size == 0){
-			release_kspinlock(&kheap_sl);
 			return NULL;
 		}
 		//block allocator
 		if(size <= DYN_ALLOC_MAX_BLOCK_SIZE){
+			acquire_kspinlock(&da_sl);
 			void* va = alloc_block(size);
-			release_kspinlock(&kheap_sl);
+			release_kspinlock(&da_sl);
 			return va;
 		}
 		size = ROUNDUP(size, PAGE_SIZE);
 		//page allocator
+		acquire_kspinlock(&kheap_sl);
 		void* start_page = custom_fit(size,kheapPageAllocStart,kheapPageAllocBreak,0,0,0);
 		if(start_page==NULL){
 			release_kspinlock(&kheap_sl);
@@ -198,23 +199,26 @@ void* kmalloc(unsigned int size)
 //=================================
 void kfree(void* virtual_address) {
 	#if USE_KHEAP
-		acquire_kspinlock(&kheap_sl);
 		uint32 virtual_address_start = (uint32)virtual_address;
 		uint32* ptr_page_table;
+		acquire_kspinlock(&kheap_sl);
 		struct FrameInfo* current_frame_info = get_frame_info(ptr_page_directory, ROUNDDOWN((uint32)virtual_address, PAGE_SIZE), &ptr_page_table);
+		release_kspinlock(&kheap_sl);
 		if(current_frame_info == NULL){
-			release_kspinlock(&kheap_sl);
 			panic("VIRTUAL ADDRESS NOT FOUND");
 		}
 		
 		uint32 va_size = current_frame_info->page_size;
 		
 		if(virtual_address_start >= dynAllocStart && virtual_address_start < dynAllocEnd){
+			acquire_kspinlock(&da_sl);
 			free_block(virtual_address);
+			release_kspinlock(&da_sl);
 		}	
 		else if(virtual_address_start >= kheapPageAllocStart && virtual_address_start < kheapPageAllocBreak){
 			virtual_address_start = ROUNDDOWN((uint32)virtual_address, PAGE_SIZE);
 			uint32 virtual_address_end = ROUNDUP(virtual_address_start + va_size, PAGE_SIZE);
+			acquire_kspinlock(&kheap_sl);
 			for (uint32 current_va = virtual_address_start; current_va < virtual_address_end; current_va+=PAGE_SIZE) {
 				return_page((void*)current_va);
 			}
@@ -223,19 +227,18 @@ void kfree(void* virtual_address) {
 				for (uint32 current_va = virtual_address_start - PAGE_SIZE; current_va >= kheapPageAllocStart; current_va-= PAGE_SIZE) {
 					current_frame_info = get_frame_info(ptr_page_directory, current_va, &ptr_page_table);
 					if(current_frame_info == NULL){
-						va_size += PAGE_SIZE;
+						kheapPageAllocBreak -= PAGE_SIZE;
 					}
 					else
 						break; 
 				}
 				kheapPageAllocBreak -= va_size;
 			}
+			release_kspinlock(&kheap_sl);
 		}
 		else{
-			release_kspinlock(&kheap_sl);
 			panic("VIRTUAL ADDRESS OUT OF BOUNDS");
 		}
-		release_kspinlock(&kheap_sl);
 	#endif
 }
 
@@ -245,12 +248,10 @@ void kfree(void* virtual_address) {
 //=================================
 unsigned int kheap_virtual_address(unsigned int physical_address)
 {
-	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #3 kheap_virtual_address
-	//Your code is here
-	//Comment the following line
-	//panic("kheap_virtual_address() is not implemented yet...!!");
 	#if USE_KHEAP
+		acquire_kspinlock(&kheap_sl);
 		struct FrameInfo* ptr_fi = to_frame_info(physical_address);
+		release_kspinlock(&kheap_sl);
 		if(ptr_fi->references == 0)
 		{
 			return 0;
@@ -261,7 +262,6 @@ unsigned int kheap_virtual_address(unsigned int physical_address)
 		return (pa==0?0:va);
 	#endif
 	return 0;
-	/*EFFICIENT IMPLEMENTATION ~O(1) IS REQUIRED */
 }
 
 //=================================
@@ -270,7 +270,9 @@ unsigned int kheap_virtual_address(unsigned int physical_address)
 unsigned int kheap_physical_address(unsigned int virtual_address) {
 	#if USE_KHEAP
 		uint32* ptr_page_table = NULL; 
+		acquire_kspinlock(&kheap_sl);
 		uint32 ret = get_page_table(ptr_page_directory, virtual_address, &ptr_page_table);
+		release_kspinlock(&kheap_sl);
 
 		if(ret == TABLE_NOT_EXIST)
 			return 0;
@@ -315,13 +317,17 @@ void *krealloc(void *virtual_address, uint32 new_size)
 		}
 		uint32 start_va = ROUNDDOWN(virtual_address,PAGE_SIZE);
 		uint32 old_size;
+		acquire_kspinlock(&kheap_sl);
 		if(virtual_address<dynAllocEnd&&virtual_address>=dynAllocStart)
 			old_size = get_block_size(virtual_address);	
 		else
 			old_size = get_frame_info(ptr_page_directory,start_va,&ptr_table)->page_size;
+		release_kspinlock(&kheap_sl);
 	
 		if(old_size<=DYN_ALLOC_MAX_BLOCK_SIZE&&new_size<=DYN_ALLOC_MAX_BLOCK_SIZE){
+			acquire_kspinlock(&da_sl);
 			void* new_va = realloc_block(virtual_address,new_size);
+			release_kspinlock(&da_sl);
 			return new_va;
 		}
 		if(old_size<=DYN_ALLOC_MAX_BLOCK_SIZE&&new_size>DYN_ALLOC_MAX_BLOCK_SIZE){
@@ -345,6 +351,7 @@ void *krealloc(void *virtual_address, uint32 new_size)
 		}
 		if(old_size>DYN_ALLOC_MAX_BLOCK_SIZE&&new_size>DYN_ALLOC_MAX_BLOCK_SIZE){
 			new_size = ROUNDUP(new_size,PAGE_SIZE);
+			acquire_kspinlock(&kheap_sl);
 			void* new_va = custom_fit(new_size,kheapPageAllocStart,kheapPageAllocBreak,start_va,old_size,1);
 			if(new_va!=NULL){
 				uint32* ptr_table;
@@ -366,8 +373,12 @@ void *krealloc(void *virtual_address, uint32 new_size)
 						return_page(start_va+i);
 					}
 				}
+				release_kspinlock(&kheap_sl);
+				struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,new_va,&ptr_table);
+				ptr_fi->page_size=new_size;
 				return new_va;
 			}
+			release_kspinlock(&kheap_sl);
 			return NULL;
 		}
 	#endif
