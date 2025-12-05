@@ -98,7 +98,7 @@ void uheap_init()
 		uheapPlaceStrategy = sys_get_uheap_strategy();
 		uheapPageAllocStart = dynAllocEnd + PAGE_SIZE;
 		uheapPageAllocBreak = uheapPageAllocStart;
-		memset(va_to_share_id, E_NOT_ASSIGNED, size_of_va);
+		memset(va_to_share_id, E_NOT_ASSIGNED, sizeof size_of_va);
 		__firstTimeFlag = 0;
 	}
 	init_uspinlock(&lock, "user heap lock", 1);
@@ -153,11 +153,12 @@ void* malloc(uint32 size)
 		void* start_va = get_custom_fit(uheapPageAllocStart,uheapPageAllocBreak,size);
 		if(start_va == NULL)
 			return NULL;
-		sys_allocate_user_mem(start_va,size);
-		mark_range(start_va,start_va+size);
+		sys_allocate_user_mem((uint32)start_va,size);
+		mark_range((uint32)start_va,(uint32)start_va+size);
 		size_of_va[(uint32)(start_va-USER_HEAP_START)/PAGE_SIZE]=size;
 		return start_va;
 	#endif
+	return NULL;
 }
 
 //=================================
@@ -165,34 +166,34 @@ void* malloc(uint32 size)
 //=================================
 void free(void* virtual_address)
 {
-	
-	uint32 start_va = virtual_address;
-	if(virtual_address>=USER_HEAP_MAX||virtual_address<USER_HEAP_START)
-		panic("invalid address");
-	if(virtual_address<dynAllocEnd&&virtual_address>=dynAllocStart){
-		free_block(virtual_address);
-		return;
-	}
-	start_va = ROUNDDOWN(start_va,PAGE_SIZE);
-	uint32 size = size_of_va[(start_va-USER_HEAP_START)/PAGE_SIZE];
-	size_of_va[(start_va-USER_HEAP_START)/PAGE_SIZE]=0;
-	if(size==0){
-		panic("not reserved");
-	}
-	uint32 end_va = start_va+size;
-	sys_free_user_mem(start_va,size);
-	unmark_range(start_va,end_va);
-	if(end_va==uheapPageAllocBreak){
-		for (uint32 current_va = start_va - PAGE_SIZE; current_va >= uheapPageAllocStart; current_va-= PAGE_SIZE) {
-			if(!is_alloc(current_va)){
-				uheapPageAllocBreak-=PAGE_SIZE;
-			}else{
-				break;
-			}
+	#if USE_KHEAP	
+		uint32 start_va = (uint32)virtual_address;
+		if(start_va>=USER_HEAP_MAX||start_va<USER_HEAP_START)
+			panic("invalid address");
+		if(start_va<dynAllocEnd&&start_va>=dynAllocStart){
+			free_block(virtual_address);
+			return;
 		}
-		uheapPageAllocBreak-=size;
-	}
-	
+		start_va = ROUNDDOWN(start_va,PAGE_SIZE);
+		uint32 size = size_of_va[(start_va-USER_HEAP_START)/PAGE_SIZE];
+		size_of_va[(start_va-USER_HEAP_START)/PAGE_SIZE]=0;
+		if(size==0){
+			panic("not reserved");
+		}
+		uint32 end_va = start_va+size;
+		sys_free_user_mem(start_va,size);
+		unmark_range(start_va,end_va);
+		if(end_va==uheapPageAllocBreak){
+			for (uint32 current_va = start_va - PAGE_SIZE; current_va >= uheapPageAllocStart; current_va-= PAGE_SIZE) {
+				if(!is_alloc(current_va)){
+					uheapPageAllocBreak-=PAGE_SIZE;
+				}else{
+					break;
+				}
+			}
+			uheapPageAllocBreak-=size;
+		}
+	#endif
 }
 
 //=================================
@@ -229,11 +230,13 @@ void* sget(int32 ownerEnvID, char *sharedVarName) {
 		uheap_init();
 		//==============================================================
 		int shared_obj_size = sys_size_of_shared_object(ownerEnvID, sharedVarName);
-		if(shared_obj_size == E_SHARED_MEM_NOT_EXISTS)
+		if(shared_obj_size == E_SHARED_MEM_NOT_EXISTS){
 			return NULL;
+		}
 		void *start_va = get_custom_fit(uheapPageAllocStart, uheapPageAllocBreak, shared_obj_size);
-		if(start_va == NULL)
+		if(start_va == NULL){
 			return NULL;
+		}
 		int ret = sys_get_shared_object(ownerEnvID, sharedVarName, start_va);
 		if(ret == E_SHARED_MEM_NOT_EXISTS){
 			if((uint32)start_va == uheapPageAllocBreak - shared_obj_size){
