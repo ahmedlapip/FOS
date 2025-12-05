@@ -54,7 +54,7 @@ inline int pt_get_page_permissions(uint32* directory, uint32 va )
 	//TODO: PRACTICE: fill this function.
 	//Comment the following line
 	//panic("pt_get_page_permissions() is not implemented yet!");
-	int32* page_table = NULL;
+	uint32* page_table = NULL;
 	get_page_table(directory,va, &page_table);
 	if (page_table != NULL)
 	{

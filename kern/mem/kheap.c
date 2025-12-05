@@ -95,7 +95,7 @@ void* exact_fit(uint32 size,uint32 start,uint32 end,uint32 old_va,uint32 old_siz
 	}
 	if(current_size == size)
 	{
-		return start_page;
+		return (void *) start_page;
 	}
 	return NULL;
 }
@@ -134,7 +134,7 @@ void* worst_fit(uint32 size,uint32 start,uint32 end,uint32 old_va,uint32 old_siz
 	}
 	if(max_size >= size)
 	{
-		return max_start_page;
+		return (void *)max_start_page;
 	}
 	return NULL;
 }
@@ -151,7 +151,7 @@ void* custom_fit(uint32 size,uint32 start,uint32 end,uint32 old_va,uint32 old_si
 		return NULL;
 	}
 	kheapPageAllocBreak += size;
-	return start_page;
+	return (void *)start_page;
 }
 //==================================================================================//
 //============================ REQUIRED FUNCTIONS ==================================//
@@ -180,12 +180,12 @@ void* kmalloc(unsigned int size)
 			release_kspinlock(&kheap_sl);
 			return NULL;
 		}
-		for(uint32 j = start_page; j < start_page + size; j += PAGE_SIZE)
+		for(uint32 j = (uint32)start_page; j < (uint32)(start_page + size); j += PAGE_SIZE)
 		{
-			int ret = get_page(j);
+			int ret = get_page((void *)j);
 		}
 		uint32* ptr_table;
-		struct FrameInfo* start_fi = get_frame_info(ptr_page_directory, start_page, &ptr_table);
+		struct FrameInfo* start_fi = get_frame_info(ptr_page_directory, (uint32)start_page, &ptr_table);
 		if(start_fi != NULL){
 			start_fi->page_size = size;
 		}
@@ -309,16 +309,16 @@ void *krealloc(void *virtual_address, uint32 new_size)
 {
 	#if USE_KHEAP
 		uint32* ptr_table;
-		if(virtual_address==0||get_frame_info(ptr_page_directory,virtual_address,&ptr_table)==NULL)
+		if(virtual_address==0||get_frame_info(ptr_page_directory,(uint32)virtual_address,&ptr_table)==NULL)
 			return kmalloc(new_size);
 		if(new_size == 0){
 			kfree(virtual_address);
 			return NULL;
 		}
-		uint32 start_va = ROUNDDOWN(virtual_address,PAGE_SIZE);
+		uint32 start_va = ROUNDDOWN((uint32)virtual_address,PAGE_SIZE);
 		uint32 old_size;
 		acquire_kspinlock(&kheap_sl);
-		if(virtual_address<dynAllocEnd&&virtual_address>=dynAllocStart)
+		if((uint32)virtual_address<dynAllocEnd&&(uint32)virtual_address>=dynAllocStart)
 			old_size = get_block_size(virtual_address);	
 		else
 			old_size = get_frame_info(ptr_page_directory,start_va,&ptr_table)->page_size;
@@ -359,9 +359,9 @@ void *krealloc(void *virtual_address, uint32 new_size)
 					get_page_table(ptr_page_directory,start_va+i,&ptr_table);
 					uint32 perm = ptr_table[PTX(start_va+i)]&~PAGE_MASK;
 					get_page(new_va+i);
-					memcpy(new_va+i,start_va+i,PAGE_SIZE);
-					return_page(start_va+i);
-					get_page_table(ptr_page_directory,new_va+i,&ptr_table);
+					memcpy((void *)(new_va+i),(void *)(start_va+i),PAGE_SIZE);
+					return_page((void *)(start_va+i));
+					get_page_table(ptr_page_directory,(uint32)(new_va+i),&ptr_table);
 					ptr_table[PTX(new_va+i)]|=perm;
 				}
 				if(new_size>old_size){
@@ -370,11 +370,11 @@ void *krealloc(void *virtual_address, uint32 new_size)
 					}
 				}else{
 					for(uint32 i = new_size;i<old_size;i+=PAGE_SIZE){
-						return_page(start_va+i);
+						return_page((void *)(start_va+i));
 					}
 				}
 				release_kspinlock(&kheap_sl);
-				struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,new_va,&ptr_table);
+				struct FrameInfo* ptr_fi = get_frame_info(ptr_page_directory,(uint32)new_va,&ptr_table);
 				ptr_fi->page_size=new_size;
 				return new_va;
 			}
