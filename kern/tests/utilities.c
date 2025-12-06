@@ -16,7 +16,6 @@
 #include <kern/disk/pagefile_manager.h>
 #include <kern/mem/memory_manager.h>
 #include "../cons/console.h"
-#include <kern/mem/kheap.h>
 
 #include <kern/trap/fault_handler.h>
 
@@ -532,30 +531,6 @@ void sys_utilities(char* utilityName, int value)
 		{
 			int *val = ((int*)value);
 			*val = __ksems[semNum].count;
-		}
-	}
-	else if (strncmp(utilityName, "__KMalloc@", strlen("__KMalloc@")) == 0) {
-		cprintf("start: %x\n", dynAllocStart);
-		cprintf("end: %x\n", dynAllocEnd);
-		// int number_of_tokens;
-		// char *tokens[MAX_REF_CNT];
-		// strsplit(utilityName, "@", tokens, &number_of_tokens);
-		// uint32 size = strtol(tokens[1], NULL, 10);
-		// cprintf("%d\n", size);
-		void * va = kmalloc(2048);
-		cprintf("allocated va: %x\n", va);
-		// if (value != 0) {
-		// 	*(uint32*)value = (uint32)va;
-		// }
-	}
-	else if (strncmp(utilityName, "__KFree@", strlen("__KFree@")) == 0) {
-		// int number_of_tokens;
-		// char *tokens[MAX_REF_CNT];
-		// strsplit(utilityName, "@", tokens, &number_of_tokens);
-		// uint32 va = strtol(tokens[1], NULL, 16);
-		for (uint32 va = dynAllocStart + (8 * 2048); va < dynAllocEnd; va += DYN_ALLOC_MAX_BLOCK_SIZE) {
-			cprintf("freed va: %x\n", va);
-			kfree((void *)va);
 		}
 	}
 

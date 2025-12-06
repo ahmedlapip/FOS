@@ -333,7 +333,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 	fault_va = ROUNDDOWN(fault_va, PAGE_SIZE);
 	if (isPageReplacmentAlgorithmOPTIMAL())
 	{
-		
+
 		//TODO: [PROJECT'25.IM#1] FAULT HANDLER II - #1 Optimal Reference Stream
 		//Your code is here
 		//Comment the following line
@@ -366,7 +366,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 			}
 		}
 
-		
+
 		struct WorkingSetElement* NewWSelment = env_page_ws_list_create_element(faulted_env, fault_va);
 		int ret = alloc_page(faulted_env->env_page_directory, fault_va,PERM_USER|PERM_WRITEABLE, 0);
 		if(ret == E_NO_MEM)
@@ -383,7 +383,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 			int ret = pf_read_env_page(faulted_env, (void*)fault_va);
 			if(ret == E_PAGE_NOT_EXIST_IN_PF)
 			{
-				if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))		
+				if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))
 				{
 					env_exit();
 				}
@@ -412,7 +412,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 			ret =  pf_read_env_page(faulted_env, (void*)fault_va);
 			if(ret == E_PAGE_NOT_EXIST_IN_PF)
 			{
-				if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))		
+				if(!((USER_HEAP_START<=fault_va && fault_va<USER_HEAP_MAX)||(USTACKBOTTOM<=fault_va && fault_va<USTACKTOP)))
 				{
 					env_exit();
 				}
@@ -656,7 +656,6 @@ void __page_fault_handler_with_buffering(struct Env * curenv, uint32 fault_va)
 {
 	panic("this function is not required...!!");
 }
-
 
 
 
