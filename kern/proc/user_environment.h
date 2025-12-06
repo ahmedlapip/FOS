@@ -10,7 +10,6 @@
 #include "../conc/kspinlock.h"
 #include <kern/conc/channel.h>
 
-struct Channel allocator_channel;
 //========================================================
 extern struct UserProgramInfo* ptr_UserPrograms;
 extern struct Env *envs;		// All environments

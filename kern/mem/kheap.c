@@ -29,7 +29,6 @@ void kheap_init()
 	}
 	//==================================================================================
 	//==================================================================================
-	init_channel(&allocator_channel, "allocator channel");
 	init_kspinlock(&kheap_sl, "kheap lock");
 	init_kspinlock(&da_sl, "dalloc lock");
 }
@@ -43,17 +42,6 @@ int get_page(void* va)
 	if (ret < 0)
 		panic("get_page() in kern: failed to allocate page from the kernel");
 	return 0;
-}
-
-bool block_process_on_allocator_channel()
-{
-	if (get_cpu_proc() == NULL) return 0;
-	sleep(&allocator_channel, &da_sl);
-	return 1;
-}
-
-void wakeup_all_on_allocator_channel() {
-	wakeup_all(&allocator_channel);
 }
 
 //==============================================

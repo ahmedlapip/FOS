@@ -158,16 +158,6 @@ void uheap_init()
 		LIST_INIT(&alloc_segment_list);
 		__firstTimeFlag = 0;
 	}
-	init_uspinlock(&lock, "user heap lock", 1);
-}
-
-bool block_process_on_allocator_channel()
-{
-	return 0;
-}
-
-void wakeup_all_on_allocator_channel() {
-	return;
 }
 
 //==============================================

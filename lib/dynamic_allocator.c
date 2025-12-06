@@ -78,11 +78,6 @@ void *alloc_block(uint32 size)
 	//TODO: [PROJECT'25.GM#1] DYNAMIC ALLOCATOR - #3 alloc_block
 
 	if (size == 0) return NULL;
-	while (!can_allocate(size)) {
-		if (!block_process_on_allocator_channel()) {
-			panic("alloc_block(): No free blocks available");
-		}
-	}
 	uint32 closestBase = log2Ceil(MAX(size, DYN_ALLOC_MIN_BLOCK_SIZE));
 	uint32 closestSize = 1 << closestBase;
 	uint32 idx = closestBase - LOG2_MIN_SIZE;
@@ -168,7 +163,6 @@ void free_block(void *va)
 		LIST_INSERT_TAIL(&freeBlockLists[idx], (struct BlockElement *) va);
 		page->num_of_free_blocks++;
 	}
-	wakeup_all_on_allocator_channel();
 }
 
 struct PageInfoElement * to_page_info(void * va) {

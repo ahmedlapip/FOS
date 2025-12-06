@@ -16,7 +16,6 @@
 uint32 uheapPageAllocStart ;
 uint32 uheapPageAllocBreak ;
 uint32 uheapPlaceStrategy ;
-struct uspinlock lock;
 
 //=================================================================
 struct Segment
