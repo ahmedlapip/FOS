@@ -205,6 +205,7 @@ void* malloc(uint32 size)
 		sys_allocate_user_mem((uint32)start_va,size);
 		return start_va;
 	#endif
+	return NULL;
 }
 
 //=================================
@@ -299,6 +300,7 @@ void* smalloc(char *sharedVarName, uint32 size, uint8 isWritable) {
 		segment->share_id=ret;
 		return start_va;
 	#endif
+	return NULL;
 }
 
 //========================================
@@ -336,7 +338,7 @@ void* sget(int32 ownerEnvID, char *sharedVarName) {
 		segment->share_id=ret;
 		return start_va;
 	#endif
-
+	return NULL;
 }
 
 

@@ -112,6 +112,7 @@ struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isW
 		strcpy(new_share->name, shareName);
 		return new_share;
 	#endif
+	return NULL;
 }
 
 
@@ -157,6 +158,7 @@ int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWr
 		}
 		return shared_object->ID;
 	#endif
+	return E_NO_SHARE;
 }
 
 
@@ -192,6 +194,7 @@ int get_shared_object(int32 ownerID, char* shareName, void* virtual_address) {
 		signal_ksemaphore(&sm_semaphore);
 		return shared_obj->ID;
 	#endif
+	return E_SHARED_MEM_NOT_EXISTS;
 }
 
 //==================================================================================//
@@ -272,6 +275,7 @@ int delete_shared_object(int32 sharedObjectID, void *startVA) {
 	tlbflush();
 	return 0;
 	#endif
+	return E_SHARED_MEM_NOT_EXISTS;
 	// Steps:
 	//	1) Get the shared object from the "shares" array (use get_share_object_ID())
 	//	2) Unmap it from the current environment "myenv"
