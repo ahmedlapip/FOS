@@ -456,7 +456,10 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 						env_exit();
 					}
 				}
-
+				if(faulted_env->page_last_WS_element == NULL)
+				 {
+					faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+				 }
 				while(1){
 					bool found = 0;
 					struct WorkingSetElement *Element = faulted_env->page_last_WS_element;
@@ -490,9 +493,9 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 							int ret = pf_update_env_page(faulted_env, victimWSElement->virtual_address,modified_page_frame_info);
 							pt_set_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address, 0, PERM_MODIFIED);
 						}
-						struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
-						LIST_INSERT_AFTER(&(faulted_env->page_WS_list),(victimWSElement), nwse);
 						env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
+						struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
+						LIST_INSERT_BEFORE(&(faulted_env->page_WS_list),(faulted_env->page_last_WS_element), nwse);
 
 						break ;
 					}
@@ -533,11 +536,12 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 					pt_set_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address, 0, PERM_MODIFIED);
 				}
 
-				//cprintf("victim va = %x, fault va = %x , time stamp = %d\n", victimWSElement->virtual_address, fault_va, victimWSElement->time_stamp);
+				unmap_frame(faulted_env->env_page_directory,victimWSElement->virtual_address);
 
-				env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
-				struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
-				LIST_INSERT_TAIL(&(faulted_env->page_WS_list), nwse);
+				//cprintf("victim va = %x, fault va = %x , time stamp = %d\n", victimWSElement->virtual_address, fault_va, victimWSElement->time_stamp);
+				victimWSElement->virtual_address = fault_va;
+				victimWSElement->time_stamp = 0;
+				victimWSElement->sweeps_counter = 0;
 			}
 			else if (isPageReplacmentAlgorithmModifiedCLOCK())
 			{
@@ -564,10 +568,10 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				}
 
 				// Making sure that
-				// if(faulted_env->page_last_WS_element == NULL)
-				// {
-				// 	faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
-				// }
+				if(faulted_env->page_last_WS_element == NULL)
+				 {
+				 	faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+				 }
 				while(1){
 					// Type One
 					{
@@ -593,9 +597,9 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 								faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
 							}
 
-							struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
-							LIST_INSERT_AFTER(&(faulted_env->page_WS_list),(victimWSElement), nwse);
 							env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
+							struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
+							LIST_INSERT_BEFORE(&(faulted_env->page_WS_list),(faulted_env->page_last_WS_element), nwse);
 
 							break ;
 						}
@@ -634,9 +638,9 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 								int ret = pf_update_env_page(faulted_env, victimWSElement->virtual_address,modified_page_frame_info);
 								pt_set_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address, 0, PERM_MODIFIED);
 							}
-							struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
-							LIST_INSERT_AFTER(&(faulted_env->page_WS_list),(victimWSElement), nwse);
 							env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
+							struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
+							LIST_INSERT_BEFORE(&(faulted_env->page_WS_list),(faulted_env->page_last_WS_element), nwse);
 
 							break ;
 						}
