@@ -219,7 +219,7 @@ void* malloc(uint32 size)
 //=================================
 void free(void* virtual_address)
 {
-
+#if USE_KHEAP
 	uint32 start_va = (uint32)virtual_address;
 	if(start_va>=USER_HEAP_MAX||start_va<USER_HEAP_START){
 		panic("invalid address");
@@ -268,6 +268,7 @@ void free(void* virtual_address)
 			segment=prv;
 		}
 	}
+#endif
 }
 
 //=================================
@@ -379,6 +380,7 @@ void *realloc(void *virtual_address, uint32 new_size)
 //	calls delete_shared_object(...) in "shared_memory_manager.c", then switch back to the user mode here
 //	the delete_shared_object() function is empty, make sure to implement it.
 void sfree(void* virtual_address) {
+#if USE_KHEAP
 	if((uint32)virtual_address >= USER_HEAP_MAX || (uint32)virtual_address < USER_HEAP_START){
 		panic("ADDRESS NOT IN BOUNDS OF User Heap @sfree");
 	}
@@ -417,7 +419,7 @@ void sfree(void* virtual_address) {
 		}
 
 	}
-
+#endif
 		// 1) you should find the ID of the shared variable at the given address
 		// 2) you need to call sys_freeSharedObject()
 }
