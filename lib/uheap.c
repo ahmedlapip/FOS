@@ -4,87 +4,143 @@
 //==================================================================================//
 //============================== GIVEN FUNCTIONS ===================================//
 //==================================================================================//
-bool is_allocated[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
-uint32 size_of_va[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
-uint32 va_to_share_id[(USER_HEAP_MAX - USER_HEAP_START) / PAGE_SIZE];
+
 //==============================================
 // [0] CUSTOM HELPER FUNCTIONS:
 //==============================================
-bool is_alloc(uint32 va){
-	return is_allocated[(va - USER_HEAP_START) / PAGE_SIZE];
-}
 
-void *get_exact_fit(uint32 start_address, uint32 end_address, uint32 size) {
-	for (uint32 current_va = start_address; current_va < end_address; current_va+=PAGE_SIZE) {
-		if(!is_alloc(current_va)){
-			uint32 available_size = PAGE_SIZE;
-			uint32 j = current_va + PAGE_SIZE;
-			while(j < end_address && !is_alloc(j)){
-				j += PAGE_SIZE;
-				available_size += PAGE_SIZE;
+LIST_HEAD(Segment_List, Segment);
+struct Segment_List free_segment_list;
+struct Segment_List alloc_segment_list;
+void insert(bool is_free,struct Segment* new_segment){
+	struct Segment* segment;
+	if(is_free){
+		if(LIST_EMPTY(&free_segment_list)){
+			LIST_INSERT_HEAD(&free_segment_list,new_segment);
+			return;
+		}
+		LIST_FOREACH(segment,&free_segment_list){
+			if(segment->start_va > new_segment->start_va){
+				LIST_INSERT_BEFORE(&free_segment_list,segment,new_segment);
+				return;
 			}
-			if(available_size == size){
-				return (void *)current_va;
+		}
+		LIST_INSERT_TAIL(&free_segment_list,new_segment);
+	}else{
+		if(LIST_EMPTY(&alloc_segment_list)){
+			LIST_INSERT_HEAD(&alloc_segment_list,new_segment);
+			return;
+		}
+		LIST_FOREACH(segment,&alloc_segment_list){
+			if(segment->start_va>new_segment->start_va){
+				LIST_INSERT_BEFORE(&alloc_segment_list,segment,new_segment);
+				return;
 			}
-			current_va = j;
+		}
+		LIST_INSERT_TAIL(&alloc_segment_list,new_segment);
+	}
+}
+void *get_exact_fit(uint32 size) {
+	struct Segment* segment;
+	LIST_FOREACH(segment,&free_segment_list){
+		if(segment->size==size){
+			LIST_REMOVE(&free_segment_list,segment);
+			insert(0,segment);
+			return (void *)segment->start_va;
 		}
 	}
 	return NULL;
 }
 
-void *get_worst_fit(uint32 start_address, uint32 end_address, uint32 size) {
-	uint32 max_size = 0, start_max = 0;
-	for (uint32 current_va = start_address; current_va < end_address; current_va+=PAGE_SIZE) {
-		if(!is_alloc(current_va)){
-			uint32 available_size = PAGE_SIZE;
-			uint32 j = current_va + PAGE_SIZE;
-			
-			while(j < end_address && !is_alloc(j)){
-				j += PAGE_SIZE;
-				available_size += PAGE_SIZE;
-			}
-			if(available_size > max_size){
-				start_max = current_va;
-				max_size = available_size;
-			}
-			current_va = j;
+void *get_worst_fit(uint32 size) {
+	struct Segment* segment;
+	uint32 max_size = 0;
+	LIST_FOREACH(segment,&free_segment_list){
+		if(segment->size>max_size){
+			max_size=segment->size;
 		}
 	}
-	
-	if(max_size > size)
-		return (void *)start_max;
+	if(max_size<size)
+		return NULL;
+	LIST_FOREACH(segment,&free_segment_list){
+		if(segment->size==max_size){
+			struct Segment* new_segment = alloc_block(sizeof(struct Segment));
+			memset(new_segment,0,sizeof(struct Segment));
+			LIST_REMOVE(&free_segment_list,segment);
+			new_segment->start_va=segment->start_va+size;
+			new_segment->size=segment->size-size;
+			segment->size=size;
+			insert(0,segment);
+			insert(1,new_segment);
+			return (void *)segment->start_va;
+
+		}
+	}
 	return NULL;
 }
 
-void *get_custom_fit(uint32 start_address, uint32 end_address, uint32 size) {
+void *get_custom_fit(uint32 size) {
 	size = ROUNDUP(size, PAGE_SIZE);
-	void* start_va = get_exact_fit(start_address, end_address, size);
+	void* start_va = get_exact_fit(size);
 
 	if(!start_va){
-		start_va = get_worst_fit(start_address, end_address, size);
+		start_va = get_worst_fit(size);
 	}
 
 	if(!start_va){
 		if(USER_HEAP_MAX - uheapPageAllocBreak < size)
 			return NULL;
 		start_va = (void *)uheapPageAllocBreak;
+		struct Segment* segment = alloc_block(sizeof(struct Segment));
+		memset(segment,0,sizeof(struct Segment));
+		segment->start_va=uheapPageAllocBreak;
+		segment->size=size;
+		insert(0,segment);
 		uheapPageAllocBreak += size;
 	}
 	return start_va;
 }
+void merge(uint32 va){
+	struct Segment* cur_segment;
+	struct Segment* segment;
 
-void mark_range(uint32 start_address, uint32 end_address){
-	for (uint32 current_va = start_address; current_va < end_address; current_va+= PAGE_SIZE) {
-		is_allocated[(current_va - USER_HEAP_START) / PAGE_SIZE] = 1;
+	LIST_FOREACH(segment,&free_segment_list){
+		if(segment->start_va==va){
+			cur_segment=segment;
+			break;
+		}
 	}
-	
-}
-void unmark_range(uint32 start_address, uint32 end_address){
-	for (uint32 current_va = start_address; current_va < end_address; current_va+= PAGE_SIZE) {
-		is_allocated[(current_va - USER_HEAP_START) / PAGE_SIZE] = 0;
+	if(cur_segment==NULL)
+		return;
+	struct Segment* prv_segment = LIST_PREV(cur_segment);
+	struct Segment* nxt_segment = LIST_NEXT(cur_segment);
+	if(prv_segment!=NULL){
+		if(prv_segment->start_va+prv_segment->size==cur_segment->start_va){
+			prv_segment->size+=cur_segment->size;
+			LIST_REMOVE(&free_segment_list,cur_segment);
+			free_block(cur_segment);
+			cur_segment=prv_segment;
+		}
 	}
-	
+	if(nxt_segment!=NULL){
+		if(cur_segment->start_va+cur_segment->size==nxt_segment->start_va){
+			cur_segment->size+=nxt_segment->size;
+			LIST_REMOVE(&free_segment_list,nxt_segment);
+			free_block(nxt_segment);
+		}
+	}
+
 }
+
+struct Segment* search(uint32 va){
+	struct Segment* segment;
+	LIST_FOREACH(segment,&alloc_segment_list){
+		if(segment->start_va==va)
+			return segment;
+	}
+	return NULL;
+}
+
 //==============================================
 // [1] INITIALIZE USER HEAP:
 //==============================================
@@ -98,7 +154,8 @@ void uheap_init()
 		uheapPlaceStrategy = sys_get_uheap_strategy();
 		uheapPageAllocStart = dynAllocEnd + PAGE_SIZE;
 		uheapPageAllocBreak = uheapPageAllocStart;
-		memset(va_to_share_id, E_NOT_ASSIGNED, sizeof size_of_va);
+		LIST_INIT(&free_segment_list);
+		LIST_INIT(&alloc_segment_list);
 		__firstTimeFlag = 0;
 	}
 	init_uspinlock(&lock, "user heap lock", 1);
@@ -150,15 +207,14 @@ void* malloc(uint32 size)
 			return alloc_block(size);
 		}
 		size = ROUNDUP(size, PAGE_SIZE);
-		void* start_va = get_custom_fit(uheapPageAllocStart,uheapPageAllocBreak,size);
+
+
+		void* start_va = get_custom_fit(size);
 		if(start_va == NULL)
-			return NULL;
+		return NULL;
 		sys_allocate_user_mem((uint32)start_va,size);
-		mark_range((uint32)start_va,(uint32)start_va+size);
-		size_of_va[(uint32)(start_va-USER_HEAP_START)/PAGE_SIZE]=size;
 		return start_va;
 	#endif
-	return NULL;
 }
 
 //=================================
@@ -166,34 +222,63 @@ void* malloc(uint32 size)
 //=================================
 void free(void* virtual_address)
 {
-	#if USE_KHEAP	
-		uint32 start_va = (uint32)virtual_address;
-		if(start_va>=USER_HEAP_MAX||start_va<USER_HEAP_START)
-			panic("invalid address");
-		if(start_va<dynAllocEnd&&start_va>=dynAllocStart){
-			free_block(virtual_address);
-			return;
+
+	uint32 start_va = (uint32)virtual_address;
+	if(start_va>=USER_HEAP_MAX||start_va<USER_HEAP_START){
+		panic("invalid address");
+		return;
+	}
+	if(start_va<dynAllocEnd&&start_va>=dynAllocStart){
+		free_block(virtual_address);
+		return;
+	}
+	start_va = ROUNDDOWN(start_va,PAGE_SIZE);
+	uint32 size = 0;
+	struct Segment* segment;
+	LIST_FOREACH(segment,&alloc_segment_list){
+		if(segment->start_va==start_va){
+			size = segment->size;
+			LIST_REMOVE(&alloc_segment_list,segment);
+			insert(1,segment);
+			break;
 		}
-		start_va = ROUNDDOWN(start_va,PAGE_SIZE);
-		uint32 size = size_of_va[(start_va-USER_HEAP_START)/PAGE_SIZE];
-		size_of_va[(start_va-USER_HEAP_START)/PAGE_SIZE]=0;
-		if(size==0){
-			panic("not reserved");
+	}
+
+	if(size==0){
+		panic("not reserved");
+		return;
+	}
+	uint32 end_va = start_va+size;
+
+	sys_free_user_mem(start_va,size);
+	merge(start_va);
+	if(end_va==uheapPageAllocBreak){
+		if(LIST_EMPTY(&alloc_segment_list)){
+			uheapPageAllocBreak=uheapPageAllocStart;
+			while(!LIST_EMPTY(&free_segment_list)){
+				segment=LIST_FIRST(&free_segment_list);
+				LIST_REMOVE(&free_segment_list,segment);
+				free_block(segment);
+			}
 		}
-		uint32 end_va = start_va+size;
-		sys_free_user_mem(start_va,size);
-		unmark_range(start_va,end_va);
-		if(end_va==uheapPageAllocBreak){
-			for (uint32 current_va = start_va - PAGE_SIZE; current_va >= uheapPageAllocStart; current_va-= PAGE_SIZE) {
-				if(!is_alloc(current_va)){
-					uheapPageAllocBreak-=PAGE_SIZE;
+		else{
+			segment=LIST_LAST(&alloc_segment_list);
+			uheapPageAllocBreak=segment->start_va+segment->size;
+			segment=LIST_LAST(&free_segment_list);
+			while(segment!=NULL){
+				struct Segment* prv = LIST_PREV(segment);
+				if(segment->start_va>=uheapPageAllocBreak){
+					LIST_REMOVE(&free_segment_list,segment);
+					free_block(segment);
 				}else{
+					segment->size=MIN(uheapPageAllocBreak-segment->start_va,segment->size);
 					break;
 				}
+				segment=prv;
 			}
-			uheapPageAllocBreak-=size;
+
 		}
-	#endif
+	}
 }
 
 //=================================
@@ -203,19 +288,25 @@ void* smalloc(char *sharedVarName, uint32 size, uint8 isWritable) {
 	#if USE_KHEAP
 		uheap_init();
 		if (size == 0) return NULL ;
-		void* start_va = get_custom_fit(uheapPageAllocStart, uheapPageAllocBreak, size);
+		void* start_va = get_custom_fit(size);
 		if(start_va == NULL)
 			return NULL;
-
 		int ret = sys_create_shared_object(sharedVarName, size, isWritable, start_va);
+		struct Segment* segment;
 		if(ret == E_SHARED_MEM_EXISTS || ret == E_NO_SHARE){
+			segment=search((uint32)start_va);
+			LIST_REMOVE(&alloc_segment_list,segment);
 			if((uint32)start_va == uheapPageAllocBreak - size){
 				uheapPageAllocBreak = (uint32)start_va;
 			}
+			else{
+				insert(1,segment);
+				merge(segment->start_va);
+			}
 			return NULL;
 		}
-		mark_range((uint32)start_va, ROUNDUP((uint32)start_va + size, PAGE_SIZE));
-		va_to_share_id[((uint32)start_va - USER_HEAP_START) / PAGE_SIZE] = ret;
+		segment = search((uint32)start_va);
+		segment->share_id=ret;
 		return start_va;
 	#endif
 }
@@ -233,19 +324,26 @@ void* sget(int32 ownerEnvID, char *sharedVarName) {
 		if(shared_obj_size == E_SHARED_MEM_NOT_EXISTS){
 			return NULL;
 		}
-		void *start_va = get_custom_fit(uheapPageAllocStart, uheapPageAllocBreak, shared_obj_size);
+		void *start_va = get_custom_fit(shared_obj_size);
 		if(start_va == NULL){
 			return NULL;
 		}
+		struct Segment* segment;
 		int ret = sys_get_shared_object(ownerEnvID, sharedVarName, start_va);
 		if(ret == E_SHARED_MEM_NOT_EXISTS){
+			segment=search((uint32)start_va);
+			LIST_REMOVE(&alloc_segment_list,segment);
 			if((uint32)start_va == uheapPageAllocBreak - shared_obj_size){
 				uheapPageAllocBreak = (uint32)start_va;
 			}
+			else{
+				insert(1,segment);
+				merge(segment->start_va);
+			}
 			return NULL;
 		}
-		mark_range((uint32)start_va, ROUNDUP((uint32)start_va + shared_obj_size, PAGE_SIZE));
-		va_to_share_id[((uint32)start_va - USER_HEAP_START) / PAGE_SIZE] = ret;
+		segment = search((uint32)start_va);
+		segment->share_id=ret;
 		return start_va;
 	#endif
 
@@ -296,23 +394,54 @@ void sfree(void* virtual_address) {
 	if((uint32)virtual_address >= USER_HEAP_MAX || (uint32)virtual_address < USER_HEAP_START){
 		panic("ADDRESS NOT IN BOUNDS OF User Heap @sfree");
 	}
-	uint32 shareID = va_to_share_id[((uint32)virtual_address - USER_HEAP_START) / PAGE_SIZE];
-	if(shareID == E_NOT_ASSIGNED){
+	uint32 start_va = ROUNDDOWN((uint32)virtual_address,PAGE_SIZE);
+	struct Segment* segment = search(start_va);
+	if(segment==NULL||segment->share_id==0){
 		panic("SHARE OBJECT DOESN'T EXIST @sfree");
 	}
-
+	uint32 shareID = segment->share_id;
 	uint32 ret = sys_delete_shared_object(shareID, virtual_address);
-	
+
 	if(ret == E_SHARED_MEM_NOT_EXISTS){
 		panic("SHARE OBJECT DOESN'T EXIST @sfree");
 	}
-	va_to_share_id[((uint32)virtual_address - USER_HEAP_START) / PAGE_SIZE] = E_NOT_ASSIGNED;
-	//	1) you should find the ID of the shared variable at the given address
-	//	2) you need to call sys_freeSharedObject()
+	merge(start_va);
+	uint32 end_va = start_va+segment->size;
+	LIST_REMOVE(&alloc_segment_list,segment);
+	insert(1,segment);
+	if(end_va==uheapPageAllocBreak){
+		if(LIST_EMPTY(&alloc_segment_list)){
+			uheapPageAllocBreak=uheapPageAllocStart;
+			while(!LIST_EMPTY(&free_segment_list)){
+				segment=LIST_FIRST(&free_segment_list);
+				LIST_REMOVE(&free_segment_list,segment);
+				free_block(segment);
+			}
+		}
+		else{
+			segment=LIST_LAST(&alloc_segment_list);
+			uheapPageAllocBreak=segment->start_va+segment->size;
+			segment=LIST_LAST(&free_segment_list);
+			while(segment!=NULL){
+				if(segment->start_va>=uheapPageAllocBreak){
+					LIST_REMOVE(&free_segment_list,segment);
+					free_block(segment);
+				}else{
+					segment->size=MIN(uheapPageAllocBreak-segment->start_va,segment->size);
+					break;
+				}
+				segment=LIST_PREV(segment);
+			}
+
+		}
+
+	}
+
+		// 1) you should find the ID of the shared variable at the given address
+		// 2) you need to call sys_freeSharedObject()
 }
 
 
 //==================================================================================//
 //========================== MODIFICATION FUNCTIONS ================================//
 //==================================================================================//
-

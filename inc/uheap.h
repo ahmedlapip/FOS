@@ -19,6 +19,14 @@ uint32 uheapPlaceStrategy ;
 struct uspinlock lock;
 
 //=================================================================
+struct Segment
+{
+	LIST_ENTRY(Segment) prev_next_info;	/* linked list links */
+	uint32 size;
+	uint32 start_va;
+	uint32 share_id;
+};
+
 void *malloc(uint32 size);
 void* smalloc(char *sharedVarName, uint32 size, uint8 isWritable);
 void* sget(int32 ownerEnvID, char *sharedVarName);
