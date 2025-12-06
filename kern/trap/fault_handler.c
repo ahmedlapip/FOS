@@ -535,13 +535,13 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 					int ret = pf_update_env_page(faulted_env, victimWSElement->virtual_address,modified_page_frame_info);
 					pt_set_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address, 0, PERM_MODIFIED);
 				}
-
-				unmap_frame(faulted_env->env_page_directory,victimWSElement->virtual_address);
-
-				//cprintf("victim va = %x, fault va = %x , time stamp = %d\n", victimWSElement->virtual_address, fault_va, victimWSElement->time_stamp);
-				victimWSElement->virtual_address = fault_va;
-				victimWSElement->time_stamp = 0;
-				victimWSElement->sweeps_counter = 0;
+				Element = LIST_NEXT(victimWSElement);
+				if (Element == NULL) {
+					Element = LIST_FIRST(&(faulted_env->page_WS_list));
+				}
+				env_page_ws_invalidate(faulted_env, victimWSElement->virtual_address);
+				struct WorkingSetElement* nwse = env_page_ws_list_create_element(faulted_env, fault_va);
+				LIST_INSERT_BEFORE(&(faulted_env->page_WS_list), Element, nwse);
 			}
 			else if (isPageReplacmentAlgorithmModifiedCLOCK())
 			{
