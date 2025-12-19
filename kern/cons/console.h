@@ -21,6 +21,14 @@
 #define CRT_COLS	80
 #define CRT_SIZE	(CRT_ROWS * CRT_COLS)
 
+// Paste buffer for injecting pasted text as keyboard input
+#define PASTE_BUFFER_SIZE 4096
+typedef struct {
+	char buffer[PASTE_BUFFER_SIZE];
+	uint32 length;
+	uint32 index;
+} PasteBuffer;
+
 void cons_init(void);
 void cons_putc(int c);
 int cons_getc(void);
@@ -45,5 +53,10 @@ void keyboard_interrupt_handler();
 /*2025*/
 void clear_screen_buffer(void);
 int current_text_color;
+
+// Paste buffer operations
+extern PasteBuffer paste_buffer;
+void paste_buffer_fill(const char *text, uint32 length);
+int paste_buffer_get_char(void);
 
 #endif /* _CONSOLE_H_ */

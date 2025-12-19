@@ -81,6 +81,12 @@ void 	sys_set_uheap_strategy(uint32 heapStrategy);
 
 void sys_env_set_priority(int32 envID, int priority);
 
+// Clipboard syscalls
+int sys_clipboard_copy(const char *text, uint32 length);
+int sys_clipboard_paste(char *buffer, uint32 max_length);
+void sys_clipboard_clear(void);
+uint32 sys_clipboard_get_length(void);
+
 //Page File
 int 	sys_pf_calculate_allocated_pages(void);
 

@@ -54,6 +54,12 @@ enum
 	//Your code is here
 	SYS_env_set_priority,
 	//=====================================================================
+	// Clipboard syscalls for copy/paste functionality
+	SYS_clipboard_copy,
+	SYS_clipboard_paste,
+	SYS_clipboard_clear,
+	SYS_clipboard_get_length,
+	//=====================================================================
 	NSYSCALLS
 };
 

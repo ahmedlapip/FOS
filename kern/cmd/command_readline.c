@@ -8,6 +8,21 @@
 #include <inc/error.h>
 #include <kern/cmd/commands.h>
 #include <kern/tests/tst_handler.h>
+
+// Clipboard input line buffer
+extern char input_line_buffer[512];
+extern uint32 input_line_length;
+
+// Function to store the input line for clipboard copy
+static void store_input_line(const char *buf)
+{
+	uint32 len = strlen(buf);
+	if (len > 511)
+		len = 511;
+	memcpy(input_line_buffer, buf, len);
+	input_line_length = len;
+	//cprintf("[DEBUG_STORE] Stored %d chars: '%s'\n", len, input_line_buffer);
+}
 #include <kern/proc/user_environment.h>
 
 // ********** This DosKey supported readline function is a combined implementation from **********
@@ -235,6 +250,11 @@ void command_prompt_readline(const char *prompt, char* buf) {
 				cputchar(c);
 			buf[i++] = c;
 			lastIndex++;
+			// Update the clipboard input buffer in real-time
+			if (lastIndex <= 511) {
+				memcpy(input_line_buffer, buf, lastIndex);
+				input_line_length = lastIndex;
+			}
 		} else if (c == '\b' && i > 0) {
 
 			if (echoing)
@@ -243,12 +263,21 @@ void command_prompt_readline(const char *prompt, char* buf) {
 				buf[var - 1] = buf[var];
 			}
 			i--;
+			// Update the clipboard input buffer when backspace is pressed
+			if (i <= 511) {
+				memcpy(input_line_buffer, buf, i);
+				input_line_length = i;
+			}
 		} else if (c == '\n' || c == '\r') {
 
 			if (echoing)
 				cputchar(c);
 
 			buf[lastIndex] = 0;
+			
+			// Store the input line for clipboard operations
+			store_input_line(buf);
+			
 			if (last_command_idx == HISTORY_MAX) {
 				for (int idx = 0; idx < HISTORY_MAX; idx++) {
 					memcpy(command_history[idx], command_history[idx + 1],

@@ -12,10 +12,51 @@
 #include <kern/conc/channel.h>
 
 #include "console.h"
+#include "clipboard.h"
 
 
 void cons_intr(int (*proc)(void));
 int text_length = 0;
+
+// Paste buffer for keyboard input injection
+PasteBuffer paste_buffer;
+
+// Input line buffer for Ctrl+C copy functionality
+#define INPUT_LINE_BUFFER_SIZE 512
+char input_line_buffer[INPUT_LINE_BUFFER_SIZE];
+uint32 input_line_length = 0;
+
+// Initialize paste buffer
+static void paste_buffer_init(void)
+{
+	paste_buffer.length = 0;
+	paste_buffer.index = 0;
+	memset(paste_buffer.buffer, 0, PASTE_BUFFER_SIZE);
+}
+
+// Fill paste buffer with text from clipboard
+void paste_buffer_fill(const char *text, uint32 length)
+{
+	if (text == NULL || length == 0)
+		return;
+	
+	if (length > PASTE_BUFFER_SIZE)
+		length = PASTE_BUFFER_SIZE;
+	
+	paste_buffer_init();
+	memcpy(paste_buffer.buffer, text, length);
+	paste_buffer.length = length;
+	paste_buffer.index = 0;
+}
+
+// Get next character from paste buffer (-1 if empty)
+int paste_buffer_get_char(void)
+{
+	if (paste_buffer.index >= paste_buffer.length)
+		return -1;
+	
+	return (int)paste_buffer.buffer[paste_buffer.index++];
+}
 
 /***** Serial I/O code *****/
 
@@ -124,8 +165,8 @@ lpt_putc(int c)
 /***** Text-mode CGA/VGA display output *****/
 
 static unsigned addr_6845;
-static uint16 *crt_buf;
-static uint16 crt_pos;
+uint16 *crt_buf;
+uint16 crt_pos;
 
 void
 cga_init(void)
@@ -366,6 +407,32 @@ kbd_proc_data(void)
 		return 0;
 	if (c == 255)
 		return 0;
+	
+	// Ctrl-C: Copy current line to clipboard
+	if ((shift & CTL) && c == C('C')) {
+		//cprintf("\n[DEBUG] Ctrl+C detected, calling clipboard_copy_current_line\n");
+		clipboard_copy_current_line();
+		//cprintf("[Clipboard] Current line copied\n");
+		return 0;
+	}
+	
+	// Ctrl-V: Paste from clipboard
+	if ((shift & CTL) && c == C('V')) {
+		char temp_buffer[CLIPBOARD_BUFFER_SIZE];
+		//cprintf("\n[DEBUG] Ctrl+V detected, clipboard_len=%d\n", clipboard_get_length());
+		int length = clipboard_paste(temp_buffer, CLIPBOARD_BUFFER_SIZE - 1);
+		//cprintf("[DEBUG] clipboard_paste returned %d\n", length);
+		if (length > 0) {
+			temp_buffer[length] = '\0';
+		//	cprintf("[DEBUG] Pasted content: '%s'\n", temp_buffer);
+			paste_buffer_fill(temp_buffer, length);
+			//cprintf("[Clipboard] Text pasted (%d chars)\n", length);
+		} else {
+			cprintf("[Clipboard] Clipboard is empty\n");
+		}
+		return 0;
+	}
+	
 	// Ctrl-Alt-Del: reboot
 	if (!(~shift & (CTL | ALT)) && c == KEY_DEL) {
 		cprintf("Rebooting!\n");
@@ -435,6 +502,12 @@ cons_getc(void)
 {
 	int c;
 
+	// First, check if there are pasted characters to inject
+	int pasted_char = paste_buffer_get_char();
+	if (pasted_char != -1) {
+		return pasted_char;
+	}
+
 	// poll for any pending input characters,
 	// so that this function works even when interrupts are disabled
 	// (e.g., when called from the kernel monitor).
@@ -456,6 +529,13 @@ int
 cons_getc2(void)
 {
 	int c;
+	
+	// First, check if there are pasted characters to inject
+	int pasted_char = paste_buffer_get_char();
+	if (pasted_char != -1) {
+		return pasted_char;
+	}
+	
 	// grab the next character from the input buffer (if any).
 	if (cons.rpos != cons.wpos) {
 		c = cons.buf[cons.rpos++];
@@ -493,6 +573,9 @@ cons_init(void)
 	{
 		init_ksemaphore(&conssem, 1, "console semaphore");
 	}
+
+	// Initialize clipboard subsystem
+	clipboard_init();
 }
 
 

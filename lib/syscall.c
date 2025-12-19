@@ -296,4 +296,26 @@ void sys_env_set_priority(int32 envID, int priority)
 }
 //=============================================
 
+// Clipboard syscalls
+int sys_clipboard_copy(const char *text, uint32 length)
+{
+	return syscall(SYS_clipboard_copy, (uint32)text, length, 0, 0, 0);
+}
+
+int sys_clipboard_paste(char *buffer, uint32 max_length)
+{
+	return syscall(SYS_clipboard_paste, (uint32)buffer, max_length, 0, 0, 0);
+}
+
+void sys_clipboard_clear(void)
+{
+	syscall(SYS_clipboard_clear, 0, 0, 0, 0, 0);
+}
+
+uint32 sys_clipboard_get_length(void)
+{
+	return syscall(SYS_clipboard_get_length, 0, 0, 0, 0, 0);
+}
+//=============================================
+
 
