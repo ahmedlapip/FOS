@@ -112,7 +112,6 @@ struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isW
 		strcpy(new_share->name, shareName);
 		return new_share;
 	#endif
-	return NULL;
 }
 
 
@@ -158,7 +157,6 @@ int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWr
 		}
 		return shared_object->ID;
 	#endif
-	return E_NO_SHARE;
 }
 
 
@@ -194,7 +192,6 @@ int get_shared_object(int32 ownerID, char* shareName, void* virtual_address) {
 		signal_ksemaphore(&sm_semaphore);
 		return shared_obj->ID;
 	#endif
-	return E_SHARED_MEM_NOT_EXISTS;
 }
 
 //==================================================================================//
@@ -206,12 +203,12 @@ int get_shared_object(int32 ownerID, char* shareName, void* virtual_address) {
 //delete the given shared object from the "shares_list"
 //it should free its framesStorage and the share object itself
 //TODO: [PROJECT'25.BONUS#5] EXIT #2 - free_share
-
 void free_share(struct Share* ptrShare) {
 	#if USE_KHEAP
 	if(!ptrShare){
 		panic("TRYING TO FREE A NON EXISTING SHARED OBJECT in free_share");
 	}
+	cprintf("free_share");
 	wait_ksemaphore(&AllShares.shares_semaphore);
 		LIST_REMOVE(&AllShares.shares_list, ptrShare);
 	signal_ksemaphore(&AllShares.shares_semaphore);
@@ -233,59 +230,41 @@ void free_share(struct Share* ptrShare) {
 int delete_shared_object(int32 sharedObjectID, void *startVA) {
 	#if USE_KHEAP
 	struct Env* myenv = get_cpu_proc(); //The calling environment
-	wait_ksemaphore(&AllShares.shares_semaphore);
-		struct Share* share = NULL;
-		LIST_FOREACH(share, &(AllShares.shares_list)){
-			if(share->ID == sharedObjectID){
-				break;
-			}
+	struct Share* share = NULL;
+	LIST_FOREACH(share, &(AllShares.shares_list)){
+		if(share->ID == sharedObjectID){
+			break;
 		}
-	signal_ksemaphore(&AllShares.shares_semaphore);
+	}
 	if(!share){
 		return E_SHARED_MEM_NOT_EXISTS;
 	}
-	uint32 start_va = ROUNDDOWN((uint32)startVA, PAGE_SIZE);
+	uint32 start_va = (uint32)startVA;
 	uint32 end_va = ROUNDUP(start_va + share->size, PAGE_SIZE);
-	uint32* ptr_page_table = NULL;
-	wait_ksemaphore(&sm_semaphore);
-	for(uint32 current_va = end_va - PAGE_SIZE; current_va >= start_va; current_va -= PAGE_SIZE){
-		unmap_frame(myenv->env_page_directory, current_va);
-		get_page_table(myenv->env_page_directory, current_va, &ptr_page_table);
-		if(!PTX(current_va) && current_va + PTSIZE < end_va){
-			del_page_table(myenv->env_page_directory, current_va);
-		}
+	uint32 pt_size = 4 << 20;
+	uint32 current_pt = ROUNDDOWN(start_va, pt_size);
+	for(uint32 current_va = start_va, prev_pt = ROUNDDOWN(current_va, pt_size); current_va < end_va; prev_pt = current_pt ,current_va += PAGE_SIZE){
+		wait_ksemaphore(&sm_semaphore);
+			unmap_frame(myenv->env_page_directory, current_va);
+			current_pt = ROUNDDOWN(current_va, pt_size);
+			// if(current_pt != prev_pt){
+			// 	bool pt_empty = 1;
+			// 	uint32* ptr_page_table = NULL;
+			// 	get_page_table(myenv->env_page_directory, current_va - PAGE_SIZE, &ptr_page_table);
+			// 	for(uint32 i = 0; i < PTSIZE; i += PAGE_SIZE){
+			// 		if(ptr_page_table[PTX(i)] & PERM_PRESENT){
+			// 			pt_empty = 0;
+			// 			break;
+			// 		}
+			// 	}
+			// 	if(pt_empty){
+			// 		del_page_table(myenv->env_page_directory, current_va);
+			// 	}
+			// }
+		signal_ksemaphore(&sm_semaphore);
 	}
-	ptr_page_table = NULL;
-	signal_ksemaphore(&sm_semaphore);
 	wait_ksemaphore(&sm_semaphore);
 		share->references--;
-		get_page_table(myenv->env_page_directory, start_va, &ptr_page_table);
-		if(ptr_page_table){
-			bool is_free = 1;
-			for(int i = 0; i < 1024; ++i){
-				if((ptr_page_table[i] & 0xFFFFFFFF) != PERM_AVAILABLE){
-					is_free = 0;
-					break;
-				}
-			}
-			if(is_free){
-				del_page_table(myenv->env_page_directory, start_va);
-				ptr_page_table = NULL;
-			}
-		}
-		get_page_table(myenv->env_page_directory, end_va, &ptr_page_table);
-		if(ptr_page_table){
-			bool is_free = 1;
-			for(int i = 0; i < 1024; ++i){
-				if((ptr_page_table[i] & 0xFFFFFFFF) != PERM_AVAILABLE){
-					is_free = 0;
-					break;
-				}
-			}
-			if(is_free){
-				del_page_table(myenv->env_page_directory, end_va);
-			}
-		}
 	signal_ksemaphore(&sm_semaphore);
 	if(!share->references){
 		free_share(share);
@@ -293,7 +272,6 @@ int delete_shared_object(int32 sharedObjectID, void *startVA) {
 	tlbflush();
 	return 0;
 	#endif
-	return 0;
 	// Steps:
 	//	1) Get the shared object from the "shares" array (use get_share_object_ID())
 	//	2) Unmap it from the current environment "myenv"

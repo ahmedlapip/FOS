@@ -222,13 +222,10 @@ void sched_init_PRIRR(uint8 numOfPriorities, uint8 quantum, uint32 starvThresh)
 		num_of_ready_queues = numOfPriorities;
 
 		#if USE_KHEAP
-		if(ProcessQueues.env_ready_queues!=NULL)
-			kfree(ProcessQueues.env_ready_queues);
+		kfree(ProcessQueues.env_ready_queues);
 		ProcessQueues.env_ready_queues = kmalloc(sizeof(struct Env_Queue) * num_of_ready_queues);
-		if(quantums!=NULL)
-			kfree(quantums);
-		quantums = kmalloc(num_of_ready_queues * sizeof(uint8));
-		
+		#endif
+
 		
 		for (int i = 0; i < num_of_ready_queues; i++)
 		{
@@ -237,10 +234,9 @@ void sched_init_PRIRR(uint8 numOfPriorities, uint8 quantum, uint32 starvThresh)
 		
 		quantums[0] = quantum;
 		kclock_set_quantum(quantums[0]);
-		
-		starvThr=starvThresh;
+
+		sched_set_starv_thresh(starvThresh);
 		// panic("sched_init_PRIRR() is not implemented yet...!!");
-		#endif
 	}
 	//=========================================
 	// DON'T CHANGE THESE LINES=================
@@ -331,9 +327,9 @@ struct Env *fos_scheduler_PRIRR()
 	if (current_process != NULL)
 	{
 		sched_insert_ready(current_process);
-		current_process->StarVclocks=0;
 	}
 	struct Env *proc = NULL;
+	proc = NULL;
 	for (int i = 0; i < num_of_ready_queues; i++)
 	{
 		
@@ -376,10 +372,10 @@ void clock_interrupt_handler(struct Trapframe *tf)
 				{
 					process->priority--;
 					process->StarVclocks = 0;
-				}else {
+				}else{
 					process->StarVclocks++;
 				}
-				sched_insert_ready(process);
+				enqueue(&ProcessQueues.env_ready_queues[process->priority],process);
 			}
 			release_kspinlock(&ProcessQueues.qlock);
 		}

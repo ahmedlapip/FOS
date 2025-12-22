@@ -1,6 +1,7 @@
 #include <inc/stdio.h>
 #include <inc/error.h>
 #include <inc/lib.h>
+#include <inc/kbdreg.h>
 
 //static char buf[BUFLEN];
 

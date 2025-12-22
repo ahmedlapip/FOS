@@ -5,10 +5,11 @@
 void
 _main(void)
 {
+	float startTime=sys_get_cpu_time();
 	cprintf_colored(TEXT_yellow,"==============================================\n");
 	cprintf_colored(TEXT_yellow,"MAKE SURE to have a FRESH RUN for this test\n(i.e. don't run any program/test before it)\n");
 	cprintf_colored(TEXT_yellow,"==============================================\n");
-
+	
 	int envID = sys_getenvid();
 	char slavesCnt[10];
 	readline("Enter the number of Slave Programs: ", slavesCnt);
@@ -68,6 +69,10 @@ _main(void)
 	}
 
 	cprintf_colored(TEXT_light_green, "%~\n\nCongratulations!! Test of Channel (sleep & wakeup ONE) completed successfully!!\n\n");
-
+	float endTime=sys_get_cpu_time();
+	char str[100];
+	memset(str,0,100);
+	ftostr((endTime-startTime),str);
+	cprintf_colored(TEXT_green,"Total Time Taken: %s seconds\n",str);
 	return;
 }

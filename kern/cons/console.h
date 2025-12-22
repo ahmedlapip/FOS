@@ -21,18 +21,12 @@
 #define CRT_COLS	80
 #define CRT_SIZE	(CRT_ROWS * CRT_COLS)
 
-// Paste buffer for injecting pasted text as keyboard input
-#define PASTE_BUFFER_SIZE 4096
-typedef struct {
-	char buffer[PASTE_BUFFER_SIZE];
-	uint32 length;
-	uint32 index;
-} PasteBuffer;
-
 void cons_init(void);
 void cons_putc(int c);
 int cons_getc(void);
 int cons_getc2(void);
+int cut_start;
+int cut_end;
 
 /*2024*/
 #define CONS_LCK_METHOD LCK_SEMAPHORE		//Specify the method of LOCK to protect the console
@@ -54,9 +48,30 @@ void keyboard_interrupt_handler();
 void clear_screen_buffer(void);
 int current_text_color;
 
-// Paste buffer operations
-extern PasteBuffer paste_buffer;
-void paste_buffer_fill(const char *text, uint32 length);
-int paste_buffer_get_char(void);
+void clear_highlight();
+void update_highlight();
+void copy_highlighted_text();
+void cut_highlighted_text();
+void delete_highlighted_text();
+void select_all();
+
+/*Clipboard support for copy/paste*/
+#define CLIPBOARD_SIZE 512
+#define CHISTORY_SIZE 25
+char clipboard_history[CHISTORY_SIZE][CLIPBOARD_SIZE];
+char clipboard_buffer[CLIPBOARD_SIZE];
+int clipboard_length;
+int paste_history_start;
+int paste_history_end;
+
+// Used to coordinate between clipboard history and readline
+// When set, readline should replace its buffer with this content
+extern int history_replace_buffer;
+extern char history_new_buffer[CLIPBOARD_SIZE];
+extern int history_new_length;
+
+void copy_current_line(void);
+void paste_clipboard(void);
+void open_clipboard_history();
 
 #endif /* _CONSOLE_H_ */

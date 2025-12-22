@@ -302,6 +302,50 @@ ltostr(long value, char *str)
 	// we don't properly detect overflow!
 
 }
+void
+ftostr(float value, char *str)
+{
+	int s = 0 ;
+	int reg_int = (int)value ;	
+	float reg_frac = value - (float)reg_int ;
+	int frac_part = (int)(reg_frac * 100) ; // 2 digits after decimal point
+	do
+	{
+		int mod = reg_int % 10 ;
+		str[s++] = mod + '0' ;
+		reg_int = reg_int / 10 ;
+	} while (reg_int != 0);
+	int start = 0 ;
+	int end = s-1 ;
+	int c = s-1;
+	while(start<end)
+	{
+		char tmp = str[start] ;
+		str[start] = str[end] ;
+		str[end] = tmp;
+		start++ ;
+		end-- ;
+	}
+	str[s++] = '.' ;
+	do
+	{
+		int mod = frac_part % 10 ;
+		str[s++] = mod + '0' ;
+		frac_part = frac_part / 10 ;
+	} while (frac_part != 0);
+	//reverse the string
+	start =  c+2;
+	end = s-1 ;
+	while(start<end)
+	{
+		char tmp = str[start] ;
+		str[start] = str[end] ;
+		str[end] = tmp;
+		start++ ;
+		end-- ;
+	}
+	str[s] = 0 ;
+}
 
 void
 strcconcat(const char *str1, const char *str2, char *final)

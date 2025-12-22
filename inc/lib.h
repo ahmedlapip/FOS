@@ -81,12 +81,6 @@ void 	sys_set_uheap_strategy(uint32 heapStrategy);
 
 void sys_env_set_priority(int32 envID, int priority);
 
-// Clipboard syscalls
-int sys_clipboard_copy(const char *text, uint32 length);
-int sys_clipboard_paste(char *buffer, uint32 max_length);
-void sys_clipboard_clear(void);
-uint32 sys_clipboard_get_length(void);
-
 //Page File
 int 	sys_pf_calculate_allocated_pages(void);
 
@@ -117,7 +111,7 @@ int 	sys_check_WS_list(uint32* WS_list_content, int actual_WS_list_size, uint32 
 void 	sys_utilities(char* utilityName, int value);
 //2025
 int 	sys_get_optimal_num_faults();
-
+float   sys_get_cpu_time();
 /* concurrency.c */
 void env_sleep(uint32 apprxMilliSeconds);
 uint32 busy_wait(uint32 loopMax);

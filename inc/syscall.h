@@ -53,12 +53,7 @@ enum
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 System Calls - Add suitable code here
 	//Your code is here
 	SYS_env_set_priority,
-	//=====================================================================
-	// Clipboard syscalls for copy/paste functionality
-	SYS_clipboard_copy,
-	SYS_clipboard_paste,
-	SYS_clipboard_clear,
-	SYS_clipboard_get_length,
+	SYS_get_cpu_time,
 	//=====================================================================
 	NSYSCALLS
 };

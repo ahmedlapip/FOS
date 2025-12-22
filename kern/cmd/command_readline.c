@@ -5,24 +5,11 @@
  *      Author: HP
  */
 #include <inc/stdio.h>
+#include <kern/cons/console.h>
 #include <inc/error.h>
+#include <kern/cons/console.h>
 #include <kern/cmd/commands.h>
 #include <kern/tests/tst_handler.h>
-
-// Clipboard input line buffer
-extern char input_line_buffer[512];
-extern uint32 input_line_length;
-
-// Function to store the input line for clipboard copy
-static void store_input_line(const char *buf)
-{
-	uint32 len = strlen(buf);
-	if (len > 511)
-		len = 511;
-	memcpy(input_line_buffer, buf, len);
-	input_line_length = len;
-	//cprintf("[DEBUG_STORE] Stored %d chars: '%s'\n", len, input_line_buffer);
-}
 #include <kern/proc/user_environment.h>
 
 // ********** This DosKey supported readline function is a combined implementation from **********
@@ -82,6 +69,11 @@ extern int NUM_USER_PROGS ;
 extern struct Test tests[] ;
 extern uint32 NUM_OF_TESTS;
 
+// From console.c - for clipboard history coordination
+extern int history_replace_buffer;
+extern char history_new_buffer[];
+extern int history_new_length;
+
 void command_prompt_readline(const char *prompt, char* buf) {
 	int i, c, echoing, lastIndex;
 	if (prompt != NULL)
@@ -95,15 +87,49 @@ void command_prompt_readline(const char *prompt, char* buf) {
 	bool is_tst_cmd = 0;
 
 	while (1) {
+		// Check if clipboard history wants to replace our buffer
+		if (history_replace_buffer) {
+			memset(buf, 0, BUFLEN);
+			for (int j = 0; j < history_new_length && j < BUFLEN - 1; j++) {
+				buf[j] = history_new_buffer[j];
+			}
+			i = lastIndex = history_new_length;
+			history_replace_buffer = 0;
+			// Continue to get next real character (skip the wake-up 0xFF)
+			continue;
+		}
+		
 		c = getchar();
+		// if(paste_history_start != -1){
+		// 	int diff = paste_history_end - paste_history_start;
+		// 	int c_i = 0;
+		// 	for(int i = paste_history_start; i < paste_history_end; i++){
+		// 		buf[i + diff] = buf[i];
+		// 		buf[i] = clipboard_buffer[c_i++];
+		// 	}
+		// }
+		int cut_length = cut_end - cut_start;
+		if (cut_length > 0 && cut_start >= 0) {
+			for (int i = cut_start; i < BUFLEN - cut_length; ++i) {
+				buf[i] = buf[i + cut_length];
+			}
+			cut_start = -1;
+			cut_end = -1;
+		}
+		
+		// Skip wake-up character from clipboard history
+		if (c == 0xFF) {
+			continue;
+		}
+		
 		if (i > lastIndex)
 			lastIndex = i;
 		if (c < 0) {
-
 			if (c != -E_EOF)
 				cprintf("read error: %e\n", c);
 			return;
-		} else if (c == 226) { // Up arrow
+		} 
+		else if (c == 226) { // Up arrow
 			if (commandidx)
 				commandidx--;
 			clearandwritecommand(&i, commandidx, buf, &lastIndex);
@@ -248,36 +274,29 @@ void command_prompt_readline(const char *prompt, char* buf) {
 		else if (c >= ' ' && i < BUFLEN - 1 && c != 229 && c != 228) {
 			if (echoing)
 				cputchar(c);
+			int prev = -1;
+			for (uint32 var = i; var <= lastIndex; var++) {
+				if (prev == -1) prev = buf[var];
+				else {
+					int temp = buf[var];
+					buf[var] = prev;
+					prev = temp;
+				}
+			}
 			buf[i++] = c;
 			lastIndex++;
-			// Update the clipboard input buffer in real-time
-			if (lastIndex <= 511) {
-				memcpy(input_line_buffer, buf, lastIndex);
-				input_line_length = lastIndex;
-			}
 		} else if (c == '\b' && i > 0) {
-
 			if (echoing)
 				cputchar(c);
-			for (int var = i; var <= i; ++var) {
+			for (int var = i; var <= lastIndex; ++var) {
 				buf[var - 1] = buf[var];
 			}
 			i--;
-			// Update the clipboard input buffer when backspace is pressed
-			if (i <= 511) {
-				memcpy(input_line_buffer, buf, i);
-				input_line_length = i;
-			}
 		} else if (c == '\n' || c == '\r') {
-
 			if (echoing)
 				cputchar(c);
 
 			buf[lastIndex] = 0;
-			
-			// Store the input line for clipboard operations
-			store_input_line(buf);
-			
 			if (last_command_idx == HISTORY_MAX) {
 				for (int idx = 0; idx < HISTORY_MAX; idx++) {
 					memcpy(command_history[idx], command_history[idx + 1],

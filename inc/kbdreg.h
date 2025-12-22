@@ -12,7 +12,12 @@
 #define KEY_PGDN	0xE7
 #define KEY_INS		0xE8
 #define KEY_DEL		0xE9
-
+#define KEY_COPY	0xEA  // Ctrl+C for copy
+#define KEY_PASTE	0xEB  // Ctrl+V for paste
+#define KEY_SELECT_ALL 0xEC // Ctrl+A for select all
+#define KEY_CUT 0xED
+#define KEY_HIST 0xEF // Ctrl + H for viewing history
+#define KEY_CUT 0xED // Ctrl+X for cut
 
 /* This is i8042reg.h + kbdreg.h from NetBSD. */
 

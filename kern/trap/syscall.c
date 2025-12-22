@@ -10,7 +10,6 @@
 #include "trap.h"
 #include "syscall.h"
 #include <kern/cons/console.h>
-#include <kern/cons/clipboard.h>
 #include <kern/conc/channel.h>
 #include <kern/cpu/sched.h>
 #include <kern/cpu/cpu.h>
@@ -441,7 +440,15 @@ static int sys_destroy_env(int32 envid)
 
 	return 0;
 }
-
+void sys_env_set_priority(int32 envID, int priority)
+{
+	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 System Calls - Add suitable code here
+	//Your code is here
+	//Comment the following line
+	env_set_priority(envID, priority);
+	return;
+	//panic("sys_env_set_priority() is not implemented yet...!!");
+}
 //Just place the current env into the EXIT queue & schedule the next one
 static void sys_exit_env()
 {
@@ -519,59 +526,13 @@ uint32 sys_rcr2()
 {
 	return rcr2();
 }
-
-/*******************************/
-/* CLIPBOARD SYSTEM CALLS */
-/*******************************/
-
-// Copy text to the kernel clipboard
-static int sys_clipboard_copy(const char *text, uint32 length)
-{
-	struct Env* cur_env = get_cpu_proc();
-	if (cur_env == NULL)
-		return E_BAD_ENV;
-	
-	// Validate user memory
-	if (text == NULL || length == 0 || length > CLIPBOARD_BUFFER_SIZE)
-		return E_INVAL;
-	
-	// Copy to kernel clipboard (semaphore-protected)
-	clipboard_copy(text, length);
-	return 0;
-}
-
-// Paste from kernel clipboard into user buffer
-static int sys_clipboard_paste(char *buffer, uint32 max_length)
-{
-	struct Env* cur_env = get_cpu_proc();
-	if (cur_env == NULL)
-		return E_BAD_ENV;
-	
-	// Validate user memory
-	if (buffer == NULL || max_length == 0)
-		return E_INVAL;
-	
-	// Copy from kernel clipboard to user buffer
-	return clipboard_paste(buffer, max_length);
-}
-
-// Clear the clipboard
-static void sys_clipboard_clear(void)
-{
-	clipboard_clear();
-}
-
-// Get clipboard length
-static uint32 sys_clipboard_get_length(void)
-{
-	return clipboard_get_length();
-}
-
 void sys_bypassPageFault(uint8 instrLength)
 {
 	bypassInstrLength = instrLength;
 }
-
+float sys_get_cpu_time(){
+	return (float)timer_ticks()*(float)quantums[0]/1000.0;
+}
 
 /**************************************************************************/
 /************************* SYSTEM CALLS HANDLER ***************************/
@@ -590,7 +551,7 @@ uint32 syscall(uint32 syscallno, uint32 a1, uint32 a2, uint32 a3, uint32 a4, uin
 	/*2023*/
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 System Calls - Add suitable code here
 	//Your code is here
-
+	
 	//=============================================
 	case SYS_allocate_user_mem:
 		sys_allocate_user_mem(a1, a2);
@@ -763,26 +724,17 @@ uint32 syscall(uint32 syscallno, uint32 a1, uint32 a2, uint32 a3, uint32 a4, uin
 
 	case SYS_get_optimal_num_faults:
 		return sys_get_optimal_num_faults();
-		
-	case SYS_clipboard_copy:
-		return sys_clipboard_copy((const char*)a1, a2);
-		break;
 
-	case SYS_clipboard_paste:
-		return sys_clipboard_paste((char*)a1, a2);
-		break;
-
-	case SYS_clipboard_clear:
-		sys_clipboard_clear();
+	case SYS_env_set_priority:
+		sys_env_set_priority((int32)a1, (int)a2);
 		return 0;
-		break;
-
-	case SYS_clipboard_get_length:
-		return sys_clipboard_get_length();
 		break;
 	case NSYSCALLS:
 		return 	-E_INVAL;
 		break;
+	case SYS_get_cpu_time:
+		return sys_get_cpu_time();
+		break;	
 	}
 	//panic("syscall not implemented");
 	return -E_INVAL;

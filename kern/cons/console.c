@@ -12,52 +12,10 @@
 #include <kern/conc/channel.h>
 
 #include "console.h"
-#include "clipboard.h"
 
 
 void cons_intr(int (*proc)(void));
 int text_length = 0;
-
-// Paste buffer for keyboard input injection
-PasteBuffer paste_buffer;
-
-// Input line buffer for Ctrl+C copy functionality
-#define INPUT_LINE_BUFFER_SIZE 512
-char input_line_buffer[INPUT_LINE_BUFFER_SIZE];
-uint32 input_line_length = 0;
-
-// Initialize paste buffer
-static void paste_buffer_init(void)
-{
-	paste_buffer.length = 0;
-	paste_buffer.index = 0;
-	memset(paste_buffer.buffer, 0, PASTE_BUFFER_SIZE);
-}
-
-// Fill paste buffer with text from clipboard
-void paste_buffer_fill(const char *text, uint32 length)
-{
-	if (text == NULL || length == 0)
-		return;
-	
-	if (length > PASTE_BUFFER_SIZE)
-		length = PASTE_BUFFER_SIZE;
-	
-	paste_buffer_init();
-	memcpy(paste_buffer.buffer, text, length);
-	paste_buffer.length = length;
-	paste_buffer.index = 0;
-}
-
-// Get next character from paste buffer (-1 if empty)
-int paste_buffer_get_char(void)
-{
-	if (paste_buffer.index >= paste_buffer.length)
-		return -1;
-	
-	return (int)paste_buffer.buffer[paste_buffer.index++];
-}
-
 /***** Serial I/O code *****/
 
 #define COM1		0x3F8
@@ -165,9 +123,14 @@ lpt_putc(int c)
 /***** Text-mode CGA/VGA display output *****/
 
 static unsigned addr_6845;
-uint16 *crt_buf;
-uint16 crt_pos;
-
+static uint16 *crt_buf;
+static uint16 crt_pos;
+int buf_length = 0;
+int selection_start = 0;
+bool is_selecting = 0;
+int display_counter = 0;
+int before_history;
+int history_start;
 void
 cga_init(void)
 {
@@ -194,6 +157,7 @@ cga_init(void)
 
 	crt_buf = (uint16*) cp;
 	crt_pos = pos;
+	buf_length = pos;
 }
 
 //2016: Preliminary backward and forward cursor movement was added to FOS
@@ -209,17 +173,25 @@ cga_putc(int c)
 	}
 	switch (c & 0xff) {
 	case '\b':
-		if (crt_pos > 0) {
+		if (crt_pos > 0 && text_length > 0) {
 			crt_pos--;
-			crt_buf[crt_pos] = (c & ~0xff) | ' ';
+			text_length--;
+			buf_length--;
+			int crt_pos_Length = crt_pos - 1925;
+			for (int i = crt_pos; crt_pos_Length <= text_length;
+				++i, crt_pos_Length++) {
+				crt_buf[i] = crt_buf[i + 1];
+			}
 		}
 		break;
 	case '\n':
 		crt_pos += CRT_COLS;
+		buf_length += CRT_COLS;
 		text_length = 0;
 		/* fallthru */
 	case '\r':
 		crt_pos -= (crt_pos % CRT_COLS);
+		buf_length -= (buf_length % CRT_COLS);
 		break;
 	case '\t':
 		cons_putc(' ');
@@ -229,18 +201,33 @@ cga_putc(int c)
 		cons_putc(' ');
 		break;
 	case KEY_LF:
-		if(crt_pos>0)
+		if(crt_pos>0) {
 			crt_pos--;
+			if (is_selecting) {
+				update_highlight();
+			}
+		}
 		break;
 	case KEY_RT:
-		if (crt_pos < CRT_SIZE)
+		// if (crt_pos < CRT_SIZE) {
+		if (crt_pos < buf_length) {
 			crt_pos++;
+			if (is_selecting) {
+				update_highlight();
+			}
+		}
 		break;
 	default: {
 		if (c != KEY_LF && c != KEY_RT) {
-			crt_buf[crt_pos++] = c;		/* write the character */
-			if (crt_pos > 1920 + text_length)
-				text_length++;
+			if (crt_pos < buf_length) {
+				memmove(&crt_buf[crt_pos + 1], &crt_buf[crt_pos], (buf_length - crt_pos) * sizeof(uint16));
+			}
+			crt_buf[crt_pos++] = c;
+			text_length++;
+			buf_length++;
+			// crt_buf[crt_pos++] = c;		/* write the character */
+			// if (crt_pos > 1920 + text_length)
+			// 	text_length++;
 		}
 		break;
 	}
@@ -254,6 +241,7 @@ cga_putc(int c)
 		for (i = CRT_SIZE - CRT_COLS; i < CRT_SIZE; i++)
 			crt_buf[i] = 0x0700 | ' ';
 		crt_pos -= CRT_COLS;
+		buf_length -= CRT_COLS;
 	}
 
 	/* move that little blinky thing */
@@ -333,9 +321,9 @@ static uint8 shiftmap[256] = {
 static uint8 ctlmap[256] = {
 		NO,      NO,      NO,      NO,      NO,      NO,      NO,      NO,
 		NO, NO, NO, NO, NO, NO, NO, NO, C('Q'), C('W'), C('E'), C('R'), C('T'), C('Y'),
-		C('U'), C('I'), C('O'), C('P'), NO, NO, '\r', NO, C('A'), C('S'), C(
-				'D'), C('F'), C('G'), C('H'), C('J'), C('K'), C('L'), NO,
-				NO, NO, NO, C('\\'), C('Z'), C('X'), C('C'), C('V'), C('B'), C('N'), C(
+		C('U'), C('I'), C('O'), C('P'), NO, NO, '\r', NO, KEY_SELECT_ALL, C('S'), C(
+				'D'), C('F'), C('G'), KEY_HIST, C('J'), C('K'), C('L'), NO,
+				NO, NO, NO, C('\\'), C('Z'), KEY_CUT, KEY_COPY, KEY_PASTE, C('B'), C('N'), C(
 						'M'), NO, NO, C('/'), NO, NO, [0x39] KEY_SPACE, /*space*/
 						[0x9D] NO, /*right Ctrl*/
 						[0x97] KEY_HOME, [0xB5] C('/'), [0xC8] KEY_UP, [0xC9] KEY_PGUP, [0xCB
@@ -395,6 +383,54 @@ kbd_proc_data(void)
 		}
 		return 0;
 	}
+
+	if (c == '\b' && is_selecting) {
+		delete_highlighted_text();
+		clear_highlight();
+		return 0;
+	}
+
+	// Handle Ctrl+X (Cut)
+	if (c == KEY_CUT) {
+		cut_highlighted_text();
+		clear_highlight();
+		return 0;
+	}
+
+	// Handle Ctrl+C (Copy)
+	if (c == KEY_COPY) {
+		copy_highlighted_text();
+		clear_highlight();
+		return 0;
+	}
+	
+	// Handle Ctrl+V (Paste)
+	if (c == KEY_PASTE) {
+		paste_clipboard();
+		return 0;
+	}
+
+	// Handle Ctrl+A (Select All)
+	if (c == KEY_SELECT_ALL) {
+		select_all();
+		return 0;
+	}
+
+	if(c == KEY_HIST){
+		open_clipboard_history();
+		return 0;
+	}
+
+	if ((shift & SHIFT) && (c == KEY_LF || c == KEY_RT)) {
+		if (!is_selecting) {
+			selection_start = crt_pos;
+			is_selecting = 1;
+		}
+	}
+	else if (!(shift & SHIFT) && !(shift & CTL) && is_selecting) {
+		clear_highlight();
+	}
+	
 	if (shift & CAPSLOCK) {
 		if ('a' <= c && c <= 'z')
 			c += 'A' - 'a';
@@ -407,32 +443,6 @@ kbd_proc_data(void)
 		return 0;
 	if (c == 255)
 		return 0;
-	
-	// Ctrl-C: Copy current line to clipboard
-	if ((shift & CTL) && c == C('C')) {
-		//cprintf("\n[DEBUG] Ctrl+C detected, calling clipboard_copy_current_line\n");
-		clipboard_copy_current_line();
-		//cprintf("[Clipboard] Current line copied\n");
-		return 0;
-	}
-	
-	// Ctrl-V: Paste from clipboard
-	if ((shift & CTL) && c == C('V')) {
-		char temp_buffer[CLIPBOARD_BUFFER_SIZE];
-		//cprintf("\n[DEBUG] Ctrl+V detected, clipboard_len=%d\n", clipboard_get_length());
-		int length = clipboard_paste(temp_buffer, CLIPBOARD_BUFFER_SIZE - 1);
-		//cprintf("[DEBUG] clipboard_paste returned %d\n", length);
-		if (length > 0) {
-			temp_buffer[length] = '\0';
-		//	cprintf("[DEBUG] Pasted content: '%s'\n", temp_buffer);
-			paste_buffer_fill(temp_buffer, length);
-			//cprintf("[Clipboard] Text pasted (%d chars)\n", length);
-		} else {
-			cprintf("[Clipboard] Clipboard is empty\n");
-		}
-		return 0;
-	}
-	
 	// Ctrl-Alt-Del: reboot
 	if (!(~shift & (CTL | ALT)) && c == KEY_DEL) {
 		cprintf("Rebooting!\n");
@@ -502,12 +512,6 @@ cons_getc(void)
 {
 	int c;
 
-	// First, check if there are pasted characters to inject
-	int pasted_char = paste_buffer_get_char();
-	if (pasted_char != -1) {
-		return pasted_char;
-	}
-
 	// poll for any pending input characters,
 	// so that this function works even when interrupts are disabled
 	// (e.g., when called from the kernel monitor).
@@ -529,13 +533,6 @@ int
 cons_getc2(void)
 {
 	int c;
-	
-	// First, check if there are pasted characters to inject
-	int pasted_char = paste_buffer_get_char();
-	if (pasted_char != -1) {
-		return pasted_char;
-	}
-	
 	// grab the next character from the input buffer (if any).
 	if (cons.rpos != cons.wpos) {
 		c = cons.buf[cons.rpos++];
@@ -561,7 +558,8 @@ cons_init(void)
 	cga_init();
 	kbd_init();
 	serial_init();
-
+	paste_history_start = paste_history_end = -1;
+	cut_start = cut_end = -1;
 	if (!serial_exists)
 		cprintf("Serial port does not exist!\n");
 
@@ -573,9 +571,6 @@ cons_init(void)
 	{
 		init_ksemaphore(&conssem, 1, "console semaphore");
 	}
-
-	// Initialize clipboard subsystem
-	clipboard_init();
 }
 
 
@@ -614,7 +609,55 @@ clear_screen_buffer(void)
 	// setting the screen buffer content to spaces with black background
 	for (int i = 0; i < CRT_SIZE; i++)
 		crt_buf[i] = 0x0700 | ' ';
+	buf_length = 0;
 	crt_pos = 0; // reset_cursor_position
+}
+
+// *************** Clipboard Copy/Paste Implementation *************
+// Initialize clipboard buffer
+char clipboard_buffer[CLIPBOARD_SIZE];
+int clipboard_length = 0;
+
+// Coordination between clipboard history and readline
+int history_replace_buffer = 0;
+char history_new_buffer[CLIPBOARD_SIZE];
+int history_new_length = 0;
+
+// Copy current line to clipboard (skip "FOS> " prompt)
+void copy_current_line(void)
+{
+	// Calculate the start of the current line (row 24, column 0)
+	uint32 line_start = 1920; // Row 24 * 80 columns
+	clipboard_length = 0;
+	
+	// Skip "FOS> " prompt (5 characters) and copy only the command text
+	int start_offset = 5; // Skip "FOS> "
+	for (int i = start_offset; i < text_length && clipboard_length < CLIPBOARD_SIZE - 1; i++)
+	{
+		uint16 char_with_attr = crt_buf[line_start + i];
+		clipboard_buffer[clipboard_length++] = (char)(char_with_attr & 0xFF);
+	}
+	clipboard_buffer[clipboard_length] = '\0';
+}
+
+// Paste clipboard contents into input buffer
+void paste_clipboard()
+{
+	if (clipboard_length == 0)
+	{
+		return;  // Silently do nothing if clipboard is empty
+	}
+	
+	// Inject each character into the console input buffer
+	// This makes them appear as if they were typed, so they can be edited
+	for (int i = 0; i < clipboard_length; i++)
+	{
+		// Add character to console buffer
+		cons.buf[cons.wpos++] = clipboard_buffer[i];
+		if (cons.wpos == CONSBUFSIZE)
+			cons.wpos = 0;
+	}
+	clear_highlight();
 }
 
 /*Keyboard Interrupt Service Routine */
@@ -690,4 +733,200 @@ void cons_unlock(void)
 		signal_ksemaphore(&conssem);
 	}
 
+}
+
+// Clipboard history helpers
+#define HISTORY_PER_ENTER 4
+int current_history_index = 0;
+void shift_history_left(){
+	for (int i = 0; i < CHISTORY_SIZE - 1; i++) {
+		strcpy(clipboard_history[i], clipboard_history[i + 1]);
+	}
+}
+
+void insert_history(char line[]){
+	strcpy(clipboard_history[current_history_index], line);
+	if(current_history_index + 1 >= CHISTORY_SIZE){
+		shift_history_left();
+		return;
+	}
+	current_history_index++;
+}
+
+void update_highlight() {
+	if (selection_start == -1) return;
+	int start = MIN(selection_start, crt_pos);
+	int end = MAX(selection_start, crt_pos);
+	for (int i = 0; i < CRT_SIZE; i++) {
+        int val = crt_buf[i];
+        if (i >= start && i < end) {
+            crt_buf[i] = (val & 0xFF) | 0x7000; 
+        }
+		else {
+            crt_buf[i] = (val & 0xFF) | 0x0700;
+        }
+    }
+}
+
+void cut_highlighted_text() {
+	copy_highlighted_text();
+	delete_highlighted_text();
+}
+
+void copy_highlighted_text() {
+	if (!is_selecting) return;
+	int start = MIN(selection_start, crt_pos);
+	int end = MAX(selection_start, crt_pos);
+    clipboard_length = 0;
+    for (int i = start; i < end && clipboard_length < CLIPBOARD_SIZE - 1; i++) {
+        clipboard_buffer[clipboard_length++] = (char)(crt_buf[i] & 0xFF);
+    }
+    clipboard_buffer[clipboard_length] = '\0';
+	insert_history(clipboard_buffer);
+}
+
+void delete_highlighted_text() {
+	if (!is_selecting) return;
+	int start = MIN(selection_start, crt_pos);
+	int end = MAX(selection_start, crt_pos);
+	int cut_length = end - start;
+	if (end < buf_length) {
+        memmove(&crt_buf[start], &crt_buf[end], (buf_length - end) * sizeof(uint16));
+    }
+    for (int i = buf_length - cut_length; i < buf_length; i++) {
+        crt_buf[i] = 0x0700 | ' ';
+    }
+	cut_start = start - (ROUNDDOWN(start, CRT_COLS) + 5);
+	cut_end = end - (ROUNDDOWN(end, CRT_COLS) + 5);
+    text_length -= cut_length;
+    buf_length -= cut_length;
+	crt_pos = MIN(start, buf_length);
+
+	outb(addr_6845, 14);
+	outb(addr_6845 + 1, crt_pos >> 8);
+	outb(addr_6845, 15);
+	outb(addr_6845 + 1, crt_pos);
+}
+
+void clear_highlight()
+{
+    is_selecting = 0;
+    selection_start = -1;
+    for (int i = 0; i < CRT_SIZE; i++) {
+        crt_buf[i] = (crt_buf[i] & 0x00FF) | 0x0700;
+    }
+}
+
+void select_all() {
+	is_selecting = 1;
+    selection_start = buf_length - text_length + 5;
+	crt_pos = buf_length;
+	for (int i = 0; i < CRT_SIZE; i++) {
+        int val = crt_buf[i];
+        if (i >= selection_start && i < crt_pos) {
+            crt_buf[i] = (val & 0xFF) | 0x7000; 
+        }
+		else {
+            crt_buf[i] = (val & 0xFF) | 0x0700;
+        }
+    }
+}
+
+int cur;
+
+void open_clipboard_history(){
+	if(current_history_index == 0){
+		return;
+	}
+	
+	int cursor_offset = (crt_pos % CRT_COLS) - 5; // -5 for "FOS> " prompt
+	if (cursor_offset < 0) cursor_offset = 0;
+	
+	char saved_line[CLIPBOARD_SIZE];
+	memset(saved_line, 0, sizeof(saved_line));
+	int saved_len = 0;
+	for(int i = 5; i < text_length && saved_len < CLIPBOARD_SIZE - 1; i++){
+		saved_line[saved_len++] = (char)(crt_buf[1920 + i] & 0xFF);
+	}
+	saved_line[saved_len] = '\0';
+	
+	cprintf("\n************************Clipboard History************************\n");
+	for (int i = current_history_index - 1; i >= 0; i--) {
+		cprintf("* %s\n", clipboard_history[i]);
+	}
+	cprintf("------------------------------------------------------------------\n");
+	cprintf("Use UP/DOWN to navigate, ENTER to select, ESC to cancel\n");
+	
+	cur = current_history_index - 1;
+	int prev_len = strlen(clipboard_history[cur]) + 10;
+	cprintf("Selected: %s", clipboard_history[cur]);
+	
+	int c = getchar();
+	while(c != '\n' && c != '\r' && c != 27){ // 27 = ESC
+		if (c == 226) { // Up arrow - go to older entries
+			if (cur < current_history_index - 1) {
+				cur++;
+				cputchar('\r');
+				cprintf("Selected: %s", clipboard_history[cur]);
+				int new_len = strlen(clipboard_history[cur]) + 10;
+				for (int i = new_len; i < prev_len; i++) cputchar(' ');
+				prev_len = new_len;
+			}
+		} else if (c == 227) { // Down arrow - go to newer entries
+			if (cur > 0) {
+				cur--;
+				cputchar('\r');
+				cprintf("Selected: %s", clipboard_history[cur]);
+				int new_len = strlen(clipboard_history[cur]) + 10;
+				for (int i = new_len; i < prev_len; i++) cputchar(' ');
+				prev_len = new_len;
+			}
+		}
+		c = getchar();
+	}
+	
+	cprintf("\n");
+	
+	if (c == 27) {
+
+		cprintf("FOS> %s", saved_line);
+
+		history_new_length = 0;
+		for (int i = 0; i < saved_len && history_new_length < CLIPBOARD_SIZE - 1; i++) {
+			history_new_buffer[history_new_length++] = saved_line[i];
+		}
+		history_new_buffer[history_new_length] = '\0';
+		history_replace_buffer = 1;
+
+		cons.buf[cons.wpos++] = 0xFF;
+		if (cons.wpos == CONSBUFSIZE) cons.wpos = 0;
+		return;
+	}
+	
+
+	history_new_length = 0;
+	
+
+	for (int i = 0; i < cursor_offset && i < saved_len && history_new_length < CLIPBOARD_SIZE - 1; i++) {
+		history_new_buffer[history_new_length++] = saved_line[i];
+	}
+	
+	int paste_len = strlen(clipboard_history[cur]);
+	for (int i = 0; i < paste_len && history_new_length < CLIPBOARD_SIZE - 1; i++) {
+		history_new_buffer[history_new_length++] = clipboard_history[cur][i];
+	}
+	
+
+	for (int i = cursor_offset; i < saved_len && history_new_length < CLIPBOARD_SIZE - 1; i++) {
+		history_new_buffer[history_new_length++] = saved_line[i];
+	}
+	
+	history_new_buffer[history_new_length] = '\0';
+	
+	cprintf("FOS> %s", history_new_buffer);
+	
+	history_replace_buffer = 1;
+
+	cons.buf[cons.wpos++] = 0xFF;
+	if (cons.wpos == CONSBUFSIZE) cons.wpos = 0;
 }

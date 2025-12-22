@@ -24,7 +24,7 @@ void *	memfind(const void *s, int c, uint32 len);
 long	strtol(const char *s, char **endptr, int base);
 void	ltostr(long value, char *str);
 void	strcconcat(const char *str1, const char *str2, char *final);
-
+void	ftostr(float value, char *str);
 
 int strsplit(char *string, char *SPLIT_CHARS, char **argv, int * argc);
 /*2024*/

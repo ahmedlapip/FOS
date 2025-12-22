@@ -17,27 +17,18 @@ void _main(void)
 
 	/*[4] CREATE AND RUN ProcessA & ProcessB*/
 	//Create 3 processes
-	int32 envIdProcessA = sys_create_env("fib", (myEnv->page_WS_max_size),(myEnv->SecondListSize), 50);
-	int32 envIdProcessB = sys_create_env("fact", (myEnv->page_WS_max_size)*4,(myEnv->SecondListSize), 50);
-	int32 envIdProcessC = sys_create_env("fos_add",(myEnv->page_WS_max_size),(myEnv->SecondListSize), 50);
 
-	// int32 envIdProcessA = sys_create_env("sc_fib_recursive", (myEnv->page_WS_max_size),(myEnv->SecondListSize), 50);
-	// int32 envIdProcessB = sys_create_env("sc_fact_recursive", (myEnv->page_WS_max_size)*4,(myEnv->SecondListSize), 50);
-	// int32 envIdProcessC = sys_create_env("sc_fos_add",(myEnv->page_WS_max_size),(myEnv->SecondListSize), 50);
+	int32 envIdProcessA = sys_create_env("sc_fib_recursive", (myEnv->page_WS_max_size),(myEnv->SecondListSize), 50);
+	int32 envIdProcessB = sys_create_env("sc_fact_recursive", (myEnv->page_WS_max_size)*4,(myEnv->SecondListSize), 50);
+	int32 envIdProcessC = sys_create_env("sc_fos_add",(myEnv->page_WS_max_size),(myEnv->SecondListSize), 50);
 
 	//Run 3 processes
 	sys_run_env(envIdProcessA);
 	sys_run_env(envIdProcessB);
 	sys_run_env(envIdProcessC);
 
-	env_sleep(9000);
-	// while (gettst() != 3) ;
-	// while (1)
-	// {
-	// 	cprintf("%d\n", gettst());
-	// 	if (gettst() == 3) break;
-	// }
-	
+	//env_sleep(6000);
+	while (gettst() != 3) ;
 
 	cprintf("\n---# of free frames after running programs = %d\n", sys_calculate_free_frames());
 

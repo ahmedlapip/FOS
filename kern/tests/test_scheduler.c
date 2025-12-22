@@ -87,6 +87,7 @@ void test_bsd_nice_2()
 void test_priorityRR_0()
 {
 	int numOfIncorrect = 0;
+	int totalTime = 0;
 
 	if (firstTimeTest)
 	{
@@ -159,12 +160,22 @@ void test_priorityRR_0()
 
 	int eval = 100 - numOfIncorrect * 100 / TOTAL_TEST_VALUES;
 	cprintf_colored(TEXT_light_green, "\ntest_priorityRR_0 is finished. Eval = %d%\n", eval);
+	for(int i = 0; i < TOTAL_TEST_VALUES; i++)
+	{
+		for(int j = 0; j < env_count[i]; j++)
+		{
+			struct Env *ptr_Env;
+			envid2env(prog_orders[i][j], &ptr_Env, 0);
+			totalTime += ptr_Env->nClocks;
+		}
+	}
+	cprintf_colored(TEXT_light_cyan, "TOTAL TIME ELAPSED IN SECs is  %d\n",((totalTime*quantums[0])/1000));
 }
 
 void test_priorityRR_1()
 {
 	int numOfIncorrect = 0;
-
+	int totalTime=0;
 	if (firstTimeTest)
 	{
 		rsttst();
@@ -189,7 +200,6 @@ void test_priorityRR_1()
 		prog_orders[3][0] = fibPri4Env->env_id;
 		prog_orders[4][0] = fibPri8Env->env_id;
 		prog_orders[5][0] = fibPri2ParentEnv->env_id + 2; //id of the 2nd created child fib
-
 		cprintf_colored(TEXT_light_cyan, "\n> Running... (After all running programs finish, Run the same command again.)\n");
 		execute_command("runall");
 	}
@@ -221,12 +231,20 @@ void test_priorityRR_1()
 	}
 	int eval = 100 - numOfIncorrect * 100 / 6;
 	cprintf_colored(TEXT_light_green, "\ntest_priorityRR_1 is finished. Eval = %d%\n", eval);
+	for(int i = 0; i < 6; i++)
+	{
+		struct Env *ptr_Env;
+		envid2env(prog_orders[i][0], &ptr_Env, 0);
+		totalTime += ptr_Env->nClocks;
+	}
+	cprintf_colored(TEXT_light_cyan, "TOTAL TIME ELAPSED IN SECs is  %d\n",((totalTime*quantums[0])/1000));
 }
 
 void test_priorityRR_2()
 {
 	int numOfIncorrect = 0;
 	int totalNumOfProcesses = 0;
+	int totalTime = 0;
 	if (firstTimeTest)
 	{
 		firstTimeTest = 0;
@@ -322,4 +340,14 @@ void test_priorityRR_2()
 	int eval = 100 - numOfIncorrect * 100 / totalNumOfProcesses;
 	cprintf("totalNumOfProcesses = %d\n ", totalNumOfProcesses);
 	cprintf_colored(TEXT_light_green, "\ntest_priorityRR_2 is finished. Eval = %d%\n", eval);
+	for(int i = 0; i < TOTAL_TEST_VALUES; i++)
+	{
+		for(int j = 0; j < env_count[i]; j++)
+		{
+			struct Env *ptr_Env;
+			envid2env(prog_orders[i][j], &ptr_Env, 0);
+			totalTime += ptr_Env->nClocks;
+		}
+	}
+	cprintf_colored(TEXT_light_cyan, "TOTAL TIME ELAPSED IN SECs is  %d\n",(totalTime*quantums[0])/1000);
 }

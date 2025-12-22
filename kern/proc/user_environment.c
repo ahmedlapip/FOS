@@ -496,74 +496,16 @@ void env_free(struct Env *e)
 	//TODO: [PROJECT'25.BONUS#4] EXIT #1 & #2 - env_free
 	//Your code is here
 	//Comment the following line
-	 panic("env_free() is not implemented yet...!!");
-#if USE_KHEAP
+	panic("env_free() is not implemented yet...!!");
+
 	// [1] [NOT REQUIRED] [If BUFFERING is Enabled] Un-buffer any BUFFERED page belong to this environment from the free/modified lists
-//	if (isBufferingEnabled()) {
-//		struct FrameInfo * current_frame_info = NULL;
-//		LIST_FOREACH(current_frame_info, &MemFrameLists.free_frame_list) {
-//			if (current_frame_info->proc && current_frame_info->proc->env_id == e->env_id) {
-//				current_frame_info->isBuffered = 0;
-//			}
-//		}
-//		current_frame_info = NULL;
-//		LIST_FOREACH(current_frame_info, &MemFrameLists.modified_frame_list) {
-//			if (current_frame_info->proc && current_frame_info->proc->env_id == e->env_id) {
-//				current_frame_info->isBuffered = 0;
-//			}
-//		}
-//	}
-//	// [2] Free the pages in the PAGE working set from the main memory
-//	// [3] free the PAGE working set itself from the main memory
-//	struct WorkingSetElement * current_ws = LIST_FIRST(&e->page_WS_list);
-//	while (current_ws) {
-//		struct WorkingSetElement * next_ws = LIST_NEXT(current_ws);
-//		env_page_ws_invalidate(e, (uint32)current_ws->virtual_address);
-//		current_ws = next_ws;
-//	}
-//	// [4] free the USER HEAP block allocator [if exists]
-//	if (e->prepagedVAs)
-//		kfree((void *)e->prepagedVAs);
-
-//	for (uint32 va = dynAllocStart; va < dynAllocEnd;) {
-//		uint32 * page_table = NULL;
-//		struct FrameInfo * fi = get_frame_info(e->env_page_directory, ROUNDDOWN((uint32)va, PAGE_SIZE), &page_table);
-//		if (fi) {
-//			uint32 block_size = get_block_size((void *)va);
-//			if (block_size) {
-//				kfree((void *)va);
-//				va += block_size;
-//			}
-//			else {
-//				va += PAGE_SIZE;
-//			}
-//		}
-//		else {
-//			va += PAGE_SIZE;
-//		}
-//		// unmap_frame(e->env_page_directory, va);
-//    }
-//
-//	// [5] Free Shared variables [if any]
-//	// free_share();
-//	// struct Share * share = LIST_FIRST(&AllShares.shares_list);
-//	// LIST_FOREACH(share, &AllShares.shares_list) {
-//	// 	if (share->ownerID == e->env_id) {
-//	// 		delete_shared_object(share->ID, share->start_va);
-//
-//	// 	}
-//	// }
-//	// delete_env_shares(e);
-//	// delete_shared_object();
-//	// [6] Free Semaphores [if any]
-//	// [7] Free all TABLES from the main memory
-//	for (uint32 va = 0; va < USER_TOP; va += PTSIZE) {
-//		del_page_table(e->env_page_directory, va);
-//	}
-//	// [8] free the page DIRECTORY from the main memory
-//	kfree(e->env_page_directory);
-//	 delete_user_kern_stack(e);
-
+	// [2] Free the pages in the PAGE working set from the main memory
+	// [3] free the PAGE working set itself from the main memory
+	// [4] free the USER HEAP block allocator [if exists]
+	// [5] Free Shared variables [if any]
+	// [6] Free Semaphores [if any]
+	// [7] Free all TABLES from the main memory
+	// [8] free the page DIRECTORY from the main memory
 	// [9] remove this program from the page file
 	/*(ALREADY DONE for you)*/
 	pf_free_env(e); /*(ALREADY DONE for you)*/ // (removes all of the program pages from the page file)
@@ -572,15 +514,6 @@ void env_free(struct Env *e)
 	/*(ALREADY DONE for you)*/
 	free_environment(e); /*(ALREADY DONE for you)*/ // (frees the environment (returns it back to the free environment list))
 	/*========================*/
-	// struct Env * current_process = get_cpu_proc();
-	// if (!current_process || e->env_id != current_process->env_id) {
-	// 	free_environment(e);
-	// }
-	// else {
-	// 	e->free_stack = 1;
-	// 	env_exit();
-	// }
-	#endif
 }
 
 //============================
@@ -987,7 +920,7 @@ void* create_user_kern_stack(uint32* ptr_user_page_directory)
 		panic("NOT ENOUGH KERNEL HEAP SPACE");
 	}
 	//remember to leave its bottom page as a GUARD PAGE (i.e. not mapped)
-
+	
 	uint32* ptr_page_table;
 	get_page_table(ptr_user_page_directory, (uint32)ptr_user_kern_stk, &ptr_page_table);
 	ptr_page_table[PTX((uint32)ptr_user_kern_stk)] &= (~PERM_PRESENT);
@@ -1005,8 +938,8 @@ void delete_user_kern_stack(struct Env* e)
 #if USE_KHEAP
 	//TODO: [PROJECT'25.BONUS#4] EXIT #1 & #2 - delete_user_kern_stack
 	// Write your code here, remove the panic and write your code
-//	panic("delete_user_kern_stack() is not implemented yet...!!");
-	kfree((void *) e->kstack);
+	panic("delete_user_kern_stack() is not implemented yet...!!");
+
 	//Delete the allocated space for the user kernel stack of this process "e"
 	//remember to delete the bottom GUARD PAGE (i.e. not mapped)
 	//NEED TO FIND THE CORRECT PLACE TO CALL IT!

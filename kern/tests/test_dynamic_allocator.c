@@ -276,7 +276,7 @@ int test_initial_alloc()
 	{
 		uint32 expectedVA = KERNEL_HEAP_START + expectedPageIndex[i] * PAGE_SIZE;
 		is_correct = 1;
-		//cprintf_colored(TEXT_cyan,  "Level#%d: num of remaining free blocks = %d\n", i, numOfRemFreeBlks[i]);
+		cprintf_colored(TEXT_cyan,  "Level#%d: num of remaining free blocks = %d\n", i, numOfRemFreeBlks[i]);
 		for (int j = 0; j < numOfRemFreeBlks[i]; ++j)
 		{
 			va = alloc_block(blkSize);
@@ -344,7 +344,6 @@ int test_initial_alloc()
 	{
 		eval += 10;
 	}
-
 	return eval;
 }
 
